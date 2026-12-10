@@ -427,7 +427,14 @@ internal class ChatGptSession(
                 val buffer = ByteArray(4096)
                 while (true) {
                     val count = stream.readAvailable(buffer, 0, buffer.size)
-                    if (count < 0) break
+                    if (count < 0) {
+                        stream.closedCause?.let { throw it }
+                        val expectedBytes = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+                        if (expectedBytes != null && response.headers[HttpHeaders.ContentEncoding].isNullOrBlank() && out.size().toLong() < expectedBytes) {
+                            throw java.net.ProtocolException("unexpected end of stream")
+                        }
+                        break
+                    }
                     if (out.size() + count > maxBytes) throw invalid("response_too_large", out.size() + count)
                     out.write(buffer, 0, count)
                 }

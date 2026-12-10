@@ -47,6 +47,7 @@ class KnowledgeNativeTest {
         val ai = Proxy.newProxyInstance(StudyAiRepository::class.java.classLoader, arrayOf(StudyAiRepository::class.java)) { _, method, _ ->
             when (method.name) {
                 "connection" -> StudyConnection(configured = true, model = "synthetic-map-model")
+                "getConnectionChanges" -> flowOf(StudyConnection(configured = true, model = "synthetic-map-model"))
                 "knowledge" -> {
                     calls.incrementAndGet()
                     KnowledgeFixtures.generation

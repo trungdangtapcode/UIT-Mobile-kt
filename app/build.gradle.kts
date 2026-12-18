@@ -3,6 +3,16 @@ plugins {
     kotlin("android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+val previewInstall = providers.gradleProperty("previewInstall").orNull == "true"
+val previewAppLinkHost = providers.gradleProperty("previewAppLinkHost").orNull
+previewAppLinkHost?.let { host ->
+    val dnsLabel = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+    require(previewInstall) { "previewAppLinkHost requires -PpreviewInstall=true" }
+    require(host.length <= 253 && host.matches(Regex("(?:$dnsLabel\\.)+$dnsLabel"))) {
+        "previewAppLinkHost must be a lowercase DNS hostname without a scheme, port, or path"
+    }
+}
+
 android {
     namespace = "vn.edu.uit.mobile"
     compileSdk = 35
@@ -13,8 +23,9 @@ android {
         versionCode = 7
         versionName = "0.1.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "PREVIEW_APP_LINK_HOST", "\"\"")
     }
-    if (providers.gradleProperty("previewInstall").orNull == "true") {
+    if (previewInstall) {
         defaultConfig {
             applicationId = "vn.edu.uit.mobile.preview"
             versionName = providers.gradleProperty("previewVersion").getOrElse("0.1.7-search-preview")
@@ -23,7 +34,17 @@ android {
     } else {
         defaultConfig.manifestPlaceholders["appLabel"] = "@string/brand_name"
     }
-    buildFeatures { compose = true }
+    if (previewAppLinkHost != null) {
+        sourceSets.getByName("debug").manifest.srcFile("src/previewAppLinks/AndroidManifest.xml")
+        buildTypes.getByName("debug") {
+            manifestPlaceholders["previewAppLinkHost"] = previewAppLinkHost
+            buildConfigField("String", "PREVIEW_APP_LINK_HOST", "\"$previewAppLinkHost\"")
+        }
+    }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     testOptions { unitTests.isIncludeAndroidResources = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

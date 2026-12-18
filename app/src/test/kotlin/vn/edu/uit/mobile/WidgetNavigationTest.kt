@@ -1,6 +1,8 @@
 package vn.edu.uit.mobile
 
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -31,7 +33,7 @@ import vn.edu.uit.mobile.forum.network.ForumTransport
 import vn.edu.uit.mobile.model.*
 import vn.edu.uit.mobile.widgets.WidgetRoute
 
-/** Exercise widget intents through the production Activity with synthetic cached data. */
+/** Exercise schedule and widget intents through the production Activity with synthetic cached data. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w390dp-h844dp-mdpi", application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -219,6 +221,25 @@ class WidgetNavigationTest {
             activity.saveInstanceState(saved).pause().stop().destroy()
             activity = Robolectric.buildActivity(MainActivity::class.java, launch).setup(saved).visible()
             compose.onNodeWithText("Course directory").assertIsDisplayed()
+        } finally {
+            activity.pause().stop().destroy()
+        }
+    }
+
+    @Test fun previewAppLinkSelectsItsDateOnColdAndWarmLaunch() {
+        val host = BuildConfig.PREVIEW_APP_LINK_HOST
+        Assume.assumeTrue("Requires -PpreviewAppLinkHost", host.isNotEmpty())
+        repository.snapshot.value = PortalSnapshot()
+        fun link(date: String) = Intent(Intent.ACTION_VIEW, Uri.parse("https://$host/se114/schedule/?date=$date"))
+        val activity = Robolectric.buildActivity(MainActivity::class.java, link("2026-11-25")).setup().visible()
+        try {
+            compose.onNodeWithContentDescription("Show schedule for 2026-11-25").assertIsSelected()
+            assertNull(activity.get().intent.data)
+
+            compose.onNodeWithText("Courses", substring = false).performClick()
+            activity.newIntent(link("2026-11-26"))
+            compose.onNodeWithContentDescription("Show schedule for 2026-11-26").assertIsSelected()
+            assertNull(activity.get().intent.data)
         } finally {
             activity.pause().stop().destroy()
         }

@@ -74,7 +74,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        widgetRoute = WidgetRoute.read(if (savedInstanceState == null) intent else BundleCompat.getParcelable(savedInstanceState, "pending_widget_route", Intent::class.java))
+        widgetRoute = if (savedInstanceState == null) {
+            readNavigationRoute(intent)
+        } else {
+            WidgetRoute.read(BundleCompat.getParcelable(savedInstanceState, "pending_widget_route", Intent::class.java))
+        }
         announcementRoute = savedInstanceState?.getString("announcement_route") ?: intent.getStringExtra(vn.edu.uit.mobile.data.AnnouncementSyncWorker.EXTRA_ANNOUNCEMENT)
         enableEdgeToEdge()
         val preferences = getSharedPreferences("appearance", MODE_PRIVATE)
@@ -173,8 +177,12 @@ class MainActivity : ComponentActivity() {
         if (intent.data?.scheme == "uitmobile-chatgpt") return
         setIntent(intent)
         announcementRoute = intent.getStringExtra(vn.edu.uit.mobile.data.AnnouncementSyncWorker.EXTRA_ANNOUNCEMENT)
-        widgetRoute = WidgetRoute.read(intent)
+        widgetRoute = readNavigationRoute(intent)
     }
+
+    private fun readNavigationRoute(intent: Intent): WidgetRoute? =
+        PreviewScheduleAppLink.read(intent, BuildConfig.PREVIEW_APP_LINK_HOST) ?: WidgetRoute.read(intent)
+
     override fun onSaveInstanceState(outState: Bundle) {
         widgetRoute?.let { outState.putParcelable("pending_widget_route", it.intent(this)) }
         outState.putString("announcement_route", announcementRoute)
@@ -287,6 +295,12 @@ private fun UitShell(
         showAccounts = false
         when (route.destination) {
             "schedule" -> {
+                returnToAssistant = false
+                showAssistant = false
+                assistantSeed = null
+                assistant.stop()
+                showAnnouncements = false
+                announcementTarget = null
                 selected = 1
                 schedule.onIntent(ScheduleIntent.FocusDate(route.date?.let(kotlinx.datetime.LocalDate::parse) ?: today()))
             }

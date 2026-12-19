@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SE114 App Links Demo</string>
+    <string name="course_label">SE114 · ANDROID DEEP LINKS</string>
+    <string name="home_title">Choose a link to open</string>
+    <string name="home_description">Launcher entry opens this home screen. A matching event link opens the event detail.</string>
+    <string name="event_title">Event #114 · Deep Links seminar</string>
+    <string name="event_description">The receiver read the link and selected the matching event.</string>
+    <string name="rejected_title">Event not available</string>
+    <string name="rejected_description">The receiver declined the request. The demo only recognizes event #114.</string>
+    <string name="callback_label">Last received in %1$s()</string>
+    <string name="route_label">Recognized custom URI: %1$s</string>
+    <string name="open_event">Open event link · 114</string>
+    <string name="open_unknown">Open unknown link · 999</string>
+    <string name="open_https">Open event link · HTTPS</string>
+    <string name="show_home">Return to demo home</string>
+    <string name="implicit_note">These buttons send an implicit ACTION_VIEW intent to Android.</string>
+    <string name="no_handler">No app can open this link.</string>
+</resources>

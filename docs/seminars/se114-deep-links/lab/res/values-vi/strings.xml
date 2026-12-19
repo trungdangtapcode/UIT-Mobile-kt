@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Demo App Links SE114</string>
+    <string name="course_label">SE114 · ANDROID DEEP LINKS</string>
+    <string name="home_title">Chọn link để mở</string>
+    <string name="home_description">Biểu tượng app mở trang này. Link sự kiện phù hợp mở thẳng chi tiết sự kiện.</string>
+    <string name="event_title">Sự kiện #114 · Seminar Deep Links</string>
+    <string name="event_description">Ứng dụng nhận link, đọc địa chỉ và mở đúng sự kiện.</string>
+    <string name="rejected_title">Không có sự kiện</string>
+    <string name="rejected_description">Ứng dụng từ chối yêu cầu. Bản demo chỉ nhận sự kiện #114.</string>
+    <string name="callback_label">Lần gần nhất nhận ở %1$s()</string>
+    <string name="route_label">URI riêng được chấp nhận: %1$s</string>
+    <string name="open_event">Mở link sự kiện · 114</string>
+    <string name="open_unknown">Mở link không tồn tại · 999</string>
+    <string name="open_https">Mở link sự kiện · HTTPS</string>
+    <string name="show_home">Về trang demo</string>
+    <string name="implicit_note">Các nút gửi một Intent ACTION_VIEW ngầm định để Android phân giải.</string>
+    <string name="no_handler">Không có ứng dụng mở được link này.</string>
+</resources>

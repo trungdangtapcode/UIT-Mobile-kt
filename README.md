@@ -5,6 +5,8 @@ The app builds from this repository and connects directly to the UIT services.
 See the [Privacy Policy and Terms of Use draft](docs/PRIVACY-AND-TERMS.md),
 [NOTICE](NOTICE) for third-party attributions, and the
 [implementation plan](docs/plan/README.md) for the project's original design.
+The [SE114 Deep Links seminar](docs/seminars/se114-deep-links/README.md)
+includes the slides, Beamer sources, teaching notes, and phone demonstration.
 
 The app has five destinations: Today, Schedule, Courses, Deadlines & Inbox, and
 Academic. It supports current UIT SSO and linked undergraduate/graduate legacy

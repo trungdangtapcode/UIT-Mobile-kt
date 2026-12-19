@@ -1,0 +1,8 @@
+\begin{Verbatim}[commandchars=\\\{\},fontsize=\KotlinSize,frame=leftline,rulecolor=\color{UITAccent},framesep=2mm,xleftmargin=2.5mm]
+\PY{k+kd}{val}\PY{+w}{ }\PY{n+nv}{date}\PY{+w}{ }\PY{o}{=}\PY{+w}{ }\PY{n}{uri}\PY{p}{.}\PY{n+na}{getQueryParameter}\PY{p}{(}\PY{l+s}{\PYZdq{}}\PY{l+s}{date}\PY{l+s}{\PYZdq{}}\PY{p}{)}
+\PY{k}{if}\PY{+w}{ }\PY{p}{(}\PY{n}{date}\PY{+w}{ }\PY{o}{!}\PY{o}{=}\PY{+w}{ }\PY{k+kc}{null}\PY{+w}{ }\PY{o}{\PYZam{}}\PY{o}{\PYZam{}}
+\PY{+w}{    }\PY{n}{runCatching}\PY{+w}{ }\PY{p}{\PYZob{}}
+\PY{+w}{        }\PY{n}{LocalDate}\PY{p}{.}\PY{n+na}{parse}\PY{p}{(}\PY{n}{date}\PY{p}{)}
+\PY{+w}{    }\PY{p}{\PYZcb{}}\PY{p}{.}\PY{n+na}{isFailure}
+\PY{p}{)}\PY{+w}{ }\PY{k}{return}\PY{+w}{ }\PY{k+kc}{null}
+\end{Verbatim}

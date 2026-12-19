@@ -4,7 +4,7 @@ The 15 Vietnamese slides tell the story from a YouTube link to Android's
 verified app association and the UIT Mobile schedule route. Slide 2 uses
 an original diagram to explain the two destinations for the same URL.
 
-Open the [compact PDF](https://github.com/trungdangtapcode/UIT-Mobile-kt/releases/download/se114-deep-links-2026/SE114-Deep-Links-15min.pdf)
+Open the [compact PDF](SE114-Deep-Links-15min.pdf)
 or browse the [full seminar](../README.md), [knowledge notes](../KNOWLEDGE.md)
 and [phone demo](../DEMO.md).
 

@@ -1,0 +1,9 @@
+\begin{Verbatim}[commandchars=\\\{\},fontsize=\CodeSize,frame=leftline,rulecolor=\color{UITAccent},framesep=2mm,xleftmargin=2.5mm]
+\PY{c+c1}{\PYZsh{} Request verification and inspect the current user\PYZsq{}s state}
+adb\PY{+w}{ }shell\PY{+w}{ }pm\PY{+w}{ }verify\PYZhy{}app\PYZhy{}links\PY{+w}{ }\PYZhy{}\PYZhy{}re\PYZhy{}verify\PY{+w}{ }org.example.schedule
+adb\PY{+w}{ }shell\PY{+w}{ }pm\PY{+w}{ }get\PYZhy{}app\PYZhy{}links\PY{+w}{ }\PYZhy{}\PYZhy{}user\PY{+w}{ }cur\PY{+w}{ }org.example.schedule
+\PY{c+c1}{\PYZsh{} Resolve the URL without specifying an Activity}
+adb\PY{+w}{ }shell\PY{+w}{ }am\PY{+w}{ }start\PY{+w}{ }\PYZhy{}a\PY{+w}{ }android.intent.action.VIEW\PY{+w}{ }\PY{l+s+se}{\PYZbs{}}
+\PY{+w}{  }\PYZhy{}c\PY{+w}{ }android.intent.category.BROWSABLE\PY{+w}{ }\PY{l+s+se}{\PYZbs{}}
+\PY{+w}{  }\PYZhy{}d\PY{+w}{ }\PY{l+s+s2}{\PYZdq{}https://example.org/schedule/2026\PYZhy{}11\PYZhy{}25\PYZdq{}}
+\end{Verbatim}

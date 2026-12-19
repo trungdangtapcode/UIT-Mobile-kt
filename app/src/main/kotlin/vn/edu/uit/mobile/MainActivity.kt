@@ -180,8 +180,7 @@ class MainActivity : ComponentActivity() {
         widgetRoute = readNavigationRoute(intent)
     }
 
-    private fun readNavigationRoute(intent: Intent): WidgetRoute? =
-        PreviewScheduleAppLink.read(intent, BuildConfig.PREVIEW_APP_LINK_HOST) ?: WidgetRoute.read(intent)
+    private fun readNavigationRoute(intent: Intent): WidgetRoute? = PreviewScheduleAppLink.read(intent, BuildConfig.PREVIEW_APP_LINK_HOST) ?: WidgetRoute.read(intent)
 
     override fun onSaveInstanceState(outState: Bundle) {
         widgetRoute?.let { outState.putParcelable("pending_widget_route", it.intent(this)) }

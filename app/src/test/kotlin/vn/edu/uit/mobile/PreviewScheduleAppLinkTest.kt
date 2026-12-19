@@ -43,6 +43,5 @@ class PreviewScheduleAppLinkTest {
         assertNull(PreviewScheduleAppLink.read(intent.setAction(Intent.ACTION_SEND), host))
     }
 
-    private fun read(url: String) =
-        PreviewScheduleAppLink.read(Intent(Intent.ACTION_VIEW, Uri.parse(url)), host)
+    private fun read(url: String) = PreviewScheduleAppLink.read(Intent(Intent.ACTION_VIEW, Uri.parse(url)), host)
 }

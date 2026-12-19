@@ -1,0 +1,455 @@
+% !TeX program = xelatex
+\documentclass[aspectratio=169,10pt,xcolor=table]{beamer}
+\input{layout}
+\input{seminar-meta}
+\title{Deep Links và App Links trên Android}
+\author{\SeminarTeam}
+\hypersetup{pdfsubject={SE114 · Bản rút gọn 15 phút},pdfdisplaydoctitle=true}
+
+\begin{document}
+
+\section{01 · ĐỊA CHỈ VÀ INTENT}
+
+{
+\definecolor{CoverBg}{HTML}{0B1830}
+\definecolor{CoverField}{HTML}{122745}
+\definecolor{CoverBorder}{HTML}{385581}
+\definecolor{CoverSignal}{HTML}{7DCBFF}
+\setbeamercolor{background canvas}{bg=CoverBg}
+\setbeamercolor{summary footer}{fg=UITLight,bg=CoverBg}
+\begin{frame}[t]
+  \noindent
+  \begin{tikzpicture}[x=1mm,y=1mm,
+    cover label/.style={anchor=base west,inner sep=0,text=CoverSignal,
+      font=\bfseries\fontsize{7.3}{10}\selectfont},
+    cover detail/.style={anchor=base west,inner sep=0,text=UITLight,
+      font=\fontsize{8.2}{10.6}\selectfont}]
+    \path[use as bounding box] (0,0) rectangle (140,70);
+
+    \fill[UITLight] (0,61) -- (1.2,62.2) -- (9.8,62.2) -- (9.8,55.6)
+      -- (7.8,53.6) -- (0,53.6) -- cycle;
+    \node[inner sep=0] at (4.9,57.9) {\includegraphics[width=7mm]{assets/uit-emblem.png}};
+    \node[anchor=west,inner sep=0,text=CoverSignal,font=\bfseries\fontsize{8.6}{11}\selectfont] at (13,59.4) {SEMINAR SE114};
+    \node[anchor=west,inner sep=0,text=UITLight,font=\fontsize{8.1}{10.4}\selectfont] at (13,55.2) {Nhập môn ứng dụng di động};
+
+    \node[anchor=north west,align=left,inner sep=0,text=white,
+      font=\bfseries\fontsize{24}{28.5}\selectfont] at (0,47)
+      {Deep Links và\\App Links};
+    \node[anchor=north west,inner sep=0,text=CoverSignal,
+      font=\bfseries\fontsize{14}{18}\selectfont] at (0,26.8) {trên Android};
+    \node[anchor=north west,inner sep=0,text=UITLight,
+      font=\fontsize{10}{13.4}\selectfont] at (0,18.2)
+      {Từ một cú bấm đến đúng màn hình.};
+
+    \draw[CoverBorder,line width=.55pt] (0,12.6) -- (84,12.6);
+    \node[cover label] at (0,7.8) {GIẢNG VIÊN};
+    \node[cover detail] at (23,7.8) {\SeminarLecturer};
+
+    % Browser, address and destination are separate layers of the same diagram.
+    \path[draw=CoverBorder,fill=CoverField,line width=.7pt]
+      (77,22) -- (79,20) -- (130,20) -- (130,56) -- (128,58) -- (77,58) -- cycle;
+    \draw[CoverBorder,line width=.6pt] (77,51) -- (130,51);
+    \foreach \x in {81,84,87} {\fill[CoverBorder] (\x,54.4) circle (.62mm);}
+    \foreach \y in {35,31,27} {\draw[CoverBorder,line width=.6pt] (81,\y) -- (99,\y);}
+
+    \path[draw=CoverSignal,fill=CoverBg,line width=.9pt]
+      (105,8) -- (139,8) -- (139,61) -- (137,63) -- (106,63)
+      -- (103,60) -- (103,10) -- cycle;
+    \draw[CoverBorder,line width=.7pt,line cap=round] (118,59.2) -- (124,59.2);
+    \draw[CoverBorder,line width=.7pt,line cap=round] (118,11.4) -- (124,11.4);
+
+    \node[anchor=west,inner sep=0,text=UITLight,font=\bfseries\fontsize{8.5}{11}\selectfont]
+      at (107,52) {Lịch học};
+    \draw[CoverBorder,line width=.55pt] (107,47.2) -- (135,47.2);
+    \path[draw=CoverBorder,fill=CoverField,line width=.55pt] (107,17) rectangle (135,34.3);
+    \node[anchor=west,inner sep=0,text=UITLight,font=\fontsize{7.3}{9.5}\selectfont]
+      at (110,29.3) {Tháng 11};
+    \node[anchor=west,inner sep=0,text=CoverSignal,font=\bfseries\fontsize{19}{21}\selectfont]
+      at (110,22.3) {25};
+
+    \path[draw=CoverSignal,fill=CoverField,line width=.7pt] (77,39) rectangle (125,47);
+    \node[anchor=west,inner sep=0,text=white,font=\fontsize{7.7}{10}\selectfont]
+      at (80,43) {\Code{https://.../schedule/25}};
+    \draw[-{Stealth[length=1.7mm]},CoverSignal,line width=.75pt] (125,43) -- (130,43) -- (130,36.1);
+  \end{tikzpicture}\par
+\end{frame}
+}
+
+\begin{frame}[t]{Một URL, hai nơi mở}
+  \noindent
+  \begin{tikzpicture}[x=1mm,y=1mm,
+    se114 destination/.style={draw=UITLine,fill=white,line width=.65pt,rounded corners=.8mm},
+    se114 destination label/.style={anchor=west,inner sep=0pt,font=\bfseries\fontsize{8.4}{10.4}\selectfont},
+    se114 destination code/.style={anchor=west,inner sep=0pt,text=UITMuted,font=\fontsize{7.5}{9.5}\selectfont}]
+    \path[use as bounding box] (0,0) rectangle (140,50);
+
+    \node[anchor=west,inner sep=0pt] at (0,41.5) {\Label{LIÊN KẾT ĐƯỢC BẤM}};
+    \path[draw=UITBlue,fill=UITSoft,rounded corners=.8mm] (0,23.5) rectangle (57,35);
+    \node[anchor=west,inner sep=0pt,font=\fontsize{8.8}{11.5}\selectfont] at (3,29.2)
+      {\href{https://youtu.be/dQw4w9WgXcQ}{\Code{https://youtu.be/dQw4w9WgXcQ}}};
+    \node[anchor=north west,inner sep=0pt,align=left,font=\SmallBody] at (0,15)
+      {Android dựa vào đâu\\để chọn nơi mở?};
+    \node[se114 destination code] at (0,2.2) {Sơ đồ minh họa};
+
+    \node[anchor=west,inner sep=0pt] at (77,49) {\Label{HAI ĐÍCH CÓ THỂ}};
+    \draw[UITBlue,line width=.75pt] (57,29.2) -- (65,29.2);
+    \draw[-{Stealth[length=1.7mm]},UITBlue,line width=.75pt] (65,29.2) |- (77,36.2);
+    \draw[-{Stealth[length=1.7mm]},UITBlue,line width=.75pt] (65,29.2) |- (77,15.2);
+    \fill[UITBlue] (65,29.2) circle (.7mm);
+
+    \path[se114 destination] (77,28) rectangle (140,44.4);
+    \draw[UITBlue,line width=.65pt,rounded corners=.75mm] (81,32.4) rectangle (94,40);
+    \draw[UITBlue,line width=.55pt] (81,38) -- (94,38);
+    \fill[UITBlue] (82.7,39) circle (.35mm);
+    \node[se114 destination label] at (99,38.8) {Trình duyệt};
+    \node[se114 destination code] at (99,33.8) {\Code{dQw4w9WgXcQ}};
+
+    \path[se114 destination] (77,7) rectangle (140,23.4);
+    \draw[UITBlue,line width=.65pt,rounded corners=.75mm] (83.6,9.8) rectangle (91.4,20.6);
+    \fill[UITBlue] (86.7,13.4) -- (86.7,17) -- (89.3,15.2) -- cycle;
+    \node[se114 destination label] at (99,17.8) {Ứng dụng};
+    \node[se114 destination code] at (99,12.8) {\Code{dQw4w9WgXcQ}};
+  \end{tikzpicture}\par
+\end{frame}
+
+\begin{frame}[t]{Từ địa chỉ Web đến App Links}
+  \Body
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.52\textwidth}
+      \SmallBody
+      \LabeledRow{1989}{\textbf{Web tại CERN}\par Địa chỉ nối các tài liệu với nhau.}
+      \SectionGap
+      \LabeledRow{2008}{\textbf{Android 1.0}\par Intent giao địa chỉ tới thành phần nhận.}
+      \SectionGap
+      \LabeledRow{2015}{\textbf{Android 6 · App Links}\par Android xác minh quan hệ với website.}
+    \end{column}
+    \begin{column}{.44\textwidth}
+      \begin{minipage}[t]{.455\linewidth}
+        \includegraphics[height=24mm]{assets/history/tim-berners-lee-2014.jpg}
+        \Credit{Tim Berners-Lee\\
+          \href{https://commons.wikimedia.org/wiki/File:Sir_Tim_Berners-Lee_(cropped).jpg}{Paul Clarke, 2014}\\
+          \href{https://creativecommons.org/licenses/by-sa/4.0/}{CC BY-SA 4.0}}
+      \end{minipage}\hfill
+      \begin{minipage}[t]{.50\linewidth}
+        \includegraphics[height=24mm]{assets/history/tmobile-g1-launch-2008.jpg}
+        \Credit{T-Mobile G1\\
+          \href{https://commons.wikimedia.org/wiki/File:T-Mobile_G1_launch_event_2.jpg}{Michael Oryl, 2008}\\
+          \href{https://creativecommons.org/licenses/by-sa/2.0/}{CC BY-SA 2.0}}
+      \end{minipage}
+    \end{column}
+  \end{columns}
+  \Credit{\href{https://www.w3.org/History/1989/proposal.html}{Đề xuất Web}
+    \enspace·\enspace \href{https://developer.android.com/reference/android/content/Intent\#ACTION_VIEW}{ACTION\_VIEW}
+    \enspace·\enspace \href{https://android.googlesource.com/platform/frameworks/base/+/1c1b47125da018b44240739db75f8898e064a948}{Commit xác minh AOSP}
+    \enspace·\enspace \href{https://developer.android.com/about/versions/marshmallow/android-6.0\#app-linking}{Android 6}}
+\end{frame}
+
+\begin{frame}[t]{Deep Link và App Link khác nhau thế nào?}
+  \vspace{-1.8mm}
+  \Body
+  \textbf{App Link} là một deep link dùng URL web đã xác minh.
+  \par\addvspace{2.6mm}
+  {\SmallBody\renewcommand{\arraystretch}{1.10}
+  \begin{tabularx}{\linewidth}{@{}L{.29\linewidth}L{.26\linewidth}Y@{}}
+    \toprule
+    \textbf{Loại liên kết} & \textbf{Khi nào dùng} & \textbf{Điều kiện và giới hạn}\\
+    \midrule
+    \textbf{Scheme riêng}\par\Code{demo://schedule/25}
+      & Luồng nội bộ\par do app kiểm soát.
+      & Cần app nhận URI.\par Không có web dự phòng.\\
+    \arrayrulecolor{UITLine}\midrule[.4pt]\arrayrulecolor{UITInk}
+    \textbf{HTTPS chưa xác minh}\par\Code{https://...}
+      & Chia sẻ trang web.
+      & Android 12+ mở trình duyệt nếu app chưa được chấp thuận.\\
+    \arrayrulecolor{UITLine}\midrule[.4pt]\arrayrulecolor{UITInk}
+    \textcolor{UITBlue}{\textbf{Android App Link}}\par\Code{https://...}
+      & Chia sẻ một URL\par cho app và web.
+      & Website công bố quyền xử lý.\par Android xác minh.\\
+    \bottomrule
+  \end{tabularx}\par}
+  \Credit{\href{https://developer.android.com/training/app-links/create-deeplinks}{Android Developers · Kinds of deep links}}
+\end{frame}
+
+\begin{frame}[t]{Intent giao địa chỉ cho Activity}
+  \Body
+  {\centering
+  \begin{tikzpicture}[x=1mm,y=1mm]
+    \node[link box,text width=18mm,minimum height=14mm] (sender) at (12.5,10)
+      {\textbf{Bên gửi}};
+    \node[link box,link emphasis,text width=35mm,minimum height=14mm] (request) at (53.1,10)
+      {\Label{INTENT}\\\Code{ACTION_VIEW} + URI};
+    \node[link box,text width=18mm,minimum height=14mm] (system) at (94,10)
+      {\textbf{Android}\\Chọn đích};
+    \node[link box,text width=18mm,minimum height=14mm] (activity) at (126.5,10)
+      {\textbf{Activity}\\Nhận URI};
+    \draw[link box arrow] (sender.east) -- (request.west);
+    \draw[link box arrow] (request.east) -- (system.west);
+    \draw[link box arrow] (system.east) -- (activity.west);
+  \end{tikzpicture}\par}
+  \SectionGap
+  \Panel[UITPale]{\SmallBody
+    \Code{https://example.org/schedule/2026-11-25}\par\vspace{1mm}
+    {\color{UITMuted}\Code{https} (scheme)\enspace·\enspace
+    \Code{example.org} (host)\enspace·\enspace
+    \Code{/schedule/2026-11-25} (path)}}
+  \SectionGap
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.475\textwidth}
+      \Subheading{TƯỜNG MINH}
+      \SmallBody Bên gửi chỉ rõ Activity.
+    \end{column}
+    \begin{column}{.475\textwidth}
+      \Subheading{NGẦM ĐỊNH}
+      \SmallBody Android đối chiếu các intent filter.
+    \end{column}
+  \end{columns}
+  \SectionGap
+  \Credit{\href{https://developer.android.com/guide/components/intents-filters}{Android Developers · Intents và intent filters}}
+\end{frame}
+
+\section{02 · XÁC MINH VÀ QUYỀN CHỌN}
+
+\begin{frame}[t]{Xác minh trước, phân giải khi bấm}
+  \Body
+  {\centering
+  \begin{tikzpicture}[x=1mm,y=.91mm]
+    \node[anchor=west,inner sep=0pt] at (2,52) {\Label{KHI CÀI HOẶC XÁC MINH LẠI}};
+    \node[link stage] (apk) at (22,41) {\textbf{Manifest}\\\Code{autoVerify}};
+    \node[link stage,link emphasis] (verify) at (69,41) {\textbf{Android xác minh}\\So ID và chứng chỉ};
+    \node[link stage] (site) at (116,41) {\textbf{Website}\\\Code{assetlinks.json}};
+    \draw[link box arrow] (apk.east) -- (verify.west);
+    \draw[link box arrow] (site.west) -- (verify.east);
+
+    \node[anchor=west,inner sep=0pt] at (2,23) {\Label{KHI BẤM URL}};
+    \node[link stage] (tap) at (22,12) {\textbf{Web Intent}\\Gửi URL cần mở};
+    \node[link stage,link emphasis] (route) at (69,12) {\textbf{Android phân giải}\\Filter và quyền mở};
+    \node[link stage] (destination) at (116,12) {\textbf{Bên nhận}\\App hoặc web};
+    \draw[link box arrow,dashed] (verify.south) -- node[right,text=UITMuted,font=\footnotesize,inner sep=1.1mm] {Kết quả tên miền đã lưu} (route.north);
+    \draw[link box arrow] (tap.east) -- (route.west);
+    \draw[link box arrow] (route.east) -- (destination.west);
+  \end{tikzpicture}\par}
+  \Credit{\href{https://developer.android.com/training/app-links/verify-applinks}{Android Developers · Verify Android App Links}}
+\end{frame}
+
+\begin{frame}[t]{Tại sao cần cả ID và SHA-256?}
+  \Body
+  {\setlength{\fboxsep}{1.35mm}\setlength{\fboxrule}{.45pt}
+    \Label{WEBSITE ỦY QUYỀN}\quad
+    \fcolorbox{UITLine}{UITPale}{\SmallBody ID ứng dụng \textbf{P}}
+    \enspace+\enspace
+    \fcolorbox{UITLine}{UITPale}{\SmallBody Dấu vân tay \textbf{B}}\par}
+  \vspace{2.1mm}
+  {\SmallBody\renewcommand{\arraystretch}{1.2}
+  \begin{tabularx}{\linewidth}{@{}L{.34\linewidth}L{.13\linewidth}L{.16\linewidth}Y@{}}
+    \toprule
+    \textbf{Bản cài được thử} & \textbf{ID} & \textbf{SHA-256} & \textbf{Đối chiếu}\\
+    \midrule
+    Bản debug & P & A & Lệch chứng chỉ\\
+    \rowcolor{UITSoft} Bản phát hành & P & B & \textbf{\textcolor{UITBlue}{Khớp cả hai}}\\
+    Gói khác, cùng chứng chỉ & Q & B & Lệch ID\\
+    \bottomrule
+  \end{tabularx}\par}
+  \SectionGap
+  \SmallBody \textbf{ID} nhận diện gói. \textbf{SHA-256} là dấu vân tay chứng chỉ ký của bản đang cài.\par
+  Với Play App Signing, dùng chứng chỉ ký bản phân phối.
+  \Credit{\href{https://developers.google.com/digital-asset-links/reference/rpc/google.digitalassetlinks.v1\#androidappasset}{Digital Asset Links}
+    \enspace·\enspace \href{https://developer.android.com/studio/publish/app-signing}{Android App Signing}}
+\end{frame}
+
+\begin{frame}[t]{Khi nào link về trình duyệt?}
+  \Body
+  \vspace{-2.6mm}
+  \noindent
+  \begin{tikzpicture}[x=1mm,y=1mm,
+    settings leader/.style={draw=UITBlue,line width=.65pt},
+    settings note/.style={anchor=north west,inner sep=0pt,align=left,
+      text width=87mm,text=UITInk,font=\SmallBody}]
+    \path[use as bounding box] (0,0) rectangle (140,49);
+    \node[anchor=south west,inner sep=0pt] at (7,.5)
+      {\includegraphics[height=48mm]{assets/platform/choose-domains.png}};
+
+    \draw[settings leader] (8.1,24.6) rectangle (29.5,29.2);
+    \draw[settings leader] (8.1,13.5) rectangle (29.5,18.4);
+    \fill[UITBlue] (29.5,26.9) circle (.66mm);
+    \fill[UITBlue] (29.5,15.9) circle (.66mm);
+    \draw[settings leader] (29.5,26.9) -- (36,26.9) -- (43,38) -- (49,38);
+    \draw[settings leader] (29.5,15.9) -- (46.2,15.9);
+
+    \node[settings note] at (49,49) {\Label{QUYỀN MỞ LINK}};
+    \node[anchor=north west,inner sep=0pt] at (49,44)
+      {\includegraphics[width=62mm,trim=41bp 1033bp 41bp 853bp,clip]{assets/platform/choose-domains.png}};
+    \draw[UITLine,line width=.55pt] (49,32) rectangle (111,44);
+
+    \node[settings note,anchor=base west,text width=10mm] at (49,26.1) {\textbf{Bật}};
+    \node[settings note,anchor=base west,text width=75mm] at (61,26.1) {App có thể mở URL khớp bộ lọc.};
+    \node[settings note,anchor=base west,text width=10mm] at (49,20.8) {\textbf{Tắt}};
+    \node[settings note,anchor=base west,text width=75mm] at (61,20.8) {URL có thể quay về trình duyệt.};
+    \node[settings note] at (49,16.8) {\Label{VÍ DỤ · HOST ĐÃ XÁC MINH}};
+    \node[settings note] at (49,11.5) {Bộ lọc của \Code{example.org} chỉ nhận \Code{/schedule/}.};
+    \node[settings note] at (49,6.2) {\Code{/login} nằm ngoài bộ lọc nên có thể mở web.};
+  \end{tikzpicture}\par
+  \Credit{Ảnh Settings của app mẫu \href{https://developer.android.com/training/app-links/verify-applinks}{Android Developers}
+    \enspace·\enspace \href{https://developer.android.com/about/versions/12/behavior-changes-all\#web-intent-resolution}{Quy tắc Android 12}}
+\end{frame}
+
+\section{03 · CẤU HÌNH VÀ KIỂM TRA}
+
+\begin{frame}[t]{Bước 1 · Khai báo app nhận URL}
+  \Body
+  \renewcommand{\CodeSize}{\fontsize{8.25}{9.35}\selectfont}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.735\textwidth}
+      \Label{ANDROIDMANIFEST.XML}
+      \input{snippets/AppLinksManifest}
+    \end{column}
+    \begin{column}{.225\textwidth}
+      \Subheading{ACTIVITY}
+      \SmallBody\Code{exported=true}
+      \SectionGap
+      \Subheading{XÁC MINH HOST}
+      \Code{autoVerify}
+      \SectionGap
+      \Subheading{GIỚI HẠN URL}
+      Scheme, host và path.
+    \end{column}
+  \end{columns}
+  \Credit{Ví dụ cho \Code{example.org}. \href{https://developer.android.com/training/app-links/add-applinks}{Android Developers · Add Android App Links}}
+\end{frame}
+
+\begin{frame}[t]{Bước 2 · Website công bố quyền xử lý}
+  \Body
+  \renewcommand{\CodeSize}{\fontsize{8.45}{9.7}\selectfont}
+  {\SmallBody\color{UITBlue}\Code{https://example.org/.well-known/assetlinks.json}\par}
+  \vspace{2mm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.71\textwidth}
+      \input{snippets/AppLinksStatement}
+    \end{column}
+    \begin{column}{.25\textwidth}
+      \Subheading{ĐÚNG HOST}
+      \SmallBody Trả JSON qua HTTPS, không chuyển hướng.
+      \SectionGap
+      \Subheading{ĐÚNG BẢN KÝ}
+      Dùng ID và dấu vân tay của bản cài.
+    \end{column}
+  \end{columns}
+  \Credit{Dấu vân tay được rút gọn. \href{https://developer.android.com/training/app-links/configure-assetlinks}{Android Developers · Configure website associations}}
+\end{frame}
+
+\begin{frame}[t]{Bước 3 · Kiểm tra trên thiết bị}
+  \Body
+  \renewcommand{\CodeSize}{\fontsize{8.45}{10}\selectfont}
+  \Label{ADB · ANDROID 12 TRỞ LÊN}\qquad
+  {\SmallBody Dùng APK đúng chữ ký và bật USB debugging.}
+  \input{snippets/AppLinksCheck}
+  \SectionGap
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.475\textwidth}
+      \Subheading{TRẠNG THÁI HOST}
+      \SmallBody Quan sát \Code{verified} cho tên miền.
+    \end{column}
+    \begin{column}{.475\textwidth}
+      \Subheading{ĐÍCH MỞ THỰC TẾ}
+      \SmallBody Xem app hay trình duyệt nhận VIEW.
+    \end{column}
+  \end{columns}
+  \Credit{\href{https://developer.android.com/training/app-links/verify-applinks}{Android Developers · Verify Android App Links}}
+\end{frame}
+
+\section{04 · TRIỂN KHAI VÀ DEMO}
+
+\begin{frame}[t]{Widget gửi một đường dẫn tới lịch}
+  \Body
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.315\textwidth}
+      \Label{BỘ CHỌN WIDGET}\par\vspace{1.6mm}
+      \includegraphics[width=\linewidth,trim=14bp 395bp 14bp 295bp,clip]{assets/demo/widget-picker-phone.png}
+      \Credit{Ảnh render từ UIT Mobile.}
+    \end{column}
+    \begin{column}{.64\textwidth}
+      \Label{ScheduleWidgetRenderer.kt}
+      \input{snippets/WidgetPending}
+      \par\addvspace{2mm}
+      \SmallBody \Code{WidgetRoute} tạo URI và đặt đích là \Code{MainActivity}.
+    \end{column}
+  \end{columns}
+  \SectionGap
+  \Panel[UITSoft]{\SmallBody
+    \Label{URI ĐƯỢC GỬI}\enspace
+    \Code{uit-mobile://widget/schedule?date=2026-11-25}}
+\end{frame}
+
+\begin{frame}[t]{Activity và router chuyển URI thành ngày}
+  \Body
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.53\textwidth}
+      \Subheading{NHẬN INTENT}
+      \SmallBody\Code{onCreate()} khi tạo Activity.\par
+      \Code{onNewIntent()} khi tái dùng.
+      \SectionGap
+      \Label{WidgetRoute.kt · Kiểm tra ngày}
+      \input{snippets/WidgetDate}
+    \end{column}
+    \begin{column}{.425\textwidth}
+      \Label{BA KẾT QUẢ CỦA ROUTER}\par\vspace{1.8mm}
+      {\SmallBody
+      \begin{tabularx}{\linewidth}{@{}L{.41\linewidth}Y@{}}
+        \toprule
+        \textbf{Tham số} & \textbf{Kết quả}\\
+        \midrule
+        \rowcolor{UITSoft} \Code{2026-11-25} & \textbf{Chọn 25/11.}\\
+        Thiếu date & Chọn hôm nay.\\
+        \Code{2026-02-30} & Bỏ route.\\
+        \bottomrule
+      \end{tabularx}\par}
+      \SectionGap
+      \Panel[UITPale]{\SmallBody Route lịch hợp lệ gửi \Code{FocusDate} tới ViewModel.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[t]{Demo UIT Mobile · Đổi ngày, giữ Activity}
+  \Body
+  \SmallBody Gửi VIEW tới cùng Activity và chỉ thay \Code{date}.
+  \par\vspace{2.7mm}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{.43\textwidth}
+      \Label{TẠO ACTIVITY}\par\smallskip
+      \includegraphics[width=\linewidth,height=28mm,keepaspectratio,trim=12bp 278bp 12bp 352bp,clip]{assets/demo/schedule-empty-2026-11-25.png}\par
+      \smallskip\Code{date=2026-11-25}
+    \end{column}
+    \begin{column}{.09\textwidth}
+      \centering
+      {\color{UITBlue}\(\longrightarrow\)}\par
+      \Label{date}
+    \end{column}
+    \begin{column}{.43\textwidth}
+      \Label{NHẬN INTENT MỚI}\par\smallskip
+      \includegraphics[width=\linewidth,height=28mm,keepaspectratio,trim=12bp 278bp 12bp 352bp,clip]{assets/demo/schedule-empty-2026-11-26.png}\par
+      \smallskip\Code{date=2026-11-26}
+    \end{column}
+  \end{columns}
+  \Credit{Hai render Robolectric với lịch trống. ADB dùng \Code{-n} để thử điều hướng vào Activity.}
+\end{frame}
+
+\begin{frame}[t]{Ba điều cần nhớ khi mở link}
+  \Body
+  \Flow{\textbf{Địa chỉ}\par Chỉ nội dung}
+       {\textbf{Android}\par Chọn nơi mở}
+       {\textbf{Router}\par Kiểm tra dữ liệu}
+  \SectionGap
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{.475\textwidth}
+      \Subheading{LINK WEB MỞ TRÌNH DUYỆT}
+      \SmallBody Kiểm tra host và quyền mở link.
+    \end{column}
+    \begin{column}{.475\textwidth}
+      \Subheading{ĐÚNG APP, SAI MÀN HÌNH}
+      \SmallBody Kiểm tra Intent và điều hướng trong app.
+    \end{column}
+  \end{columns}
+  \SectionGap
+  \Panel[UITSoft]{\textbf{Câu hỏi.} Lần bấm thứ hai vẫn giữ ngày cũ. Bạn kiểm tra callback nào trước?}
+\end{frame}
+
+\end{document}

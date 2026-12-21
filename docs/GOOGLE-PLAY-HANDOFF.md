@@ -1,0 +1,196 @@
+# Google Play release handoff
+
+Audit date: 2026-12-10. Scope: the first public Android release of UIT Mobile.
+Start release work on a dedicated branch from an agreed commit and record that
+commit in the release notes. Build on the Linux VPS and use Play Console in a
+browser for the upload.
+
+## Current readiness
+
+| Area | Verified in the audit | Open work |
+| --- | --- | --- |
+| Android SDK | The inspected `main` commit (`db16591`) and the local branch both declared `compileSdk = 35` and `targetSdk = 35`. AGP is `8.9.2`. | Play requires API 36 for new phone app submissions. Migrate and test the release variant. |
+| Package and version | Production defaults to `vn.edu.uit.mobile`, version `0.1.6`, code `7`. A Gradle property switches to `vn.edu.uit.mobile.preview` for side-loading. | Confirm the permanent application ID and next version code with the owner before the first upload. |
+| Signing and binary | The audit found debug APKs and the seminar preview APK. The inspected build has no release signing configuration and no Play-ready bundle was found. Native libraries in both examined APKs had 16 KB ELF load-segment alignment. The debug APK passed the 16 KB ZIP alignment check. | Build a signed release AAB and recheck its packaging and device APKs. |
+| Identity and access | The launcher uses the official UIT emblem. Student features use existing UIT accounts. | Confirm permission for branding and service integration. Give Play reviewers a repeatable route through restricted features. |
+| App content | A local privacy draft exists. No public policy URL was identified in the audited repo. The code contains optional AI, Forum and health/insurance features. | Freeze the Play variant's scope, audit its data flows and complete declarations for that exact artifact. |
+| Play Console | The owner reports having a developer account. | The owner must confirm account type, verification, app entry, signing state and Production access. |
+
+Sources: [App build configuration](../app/build.gradle.kts) ·
+[Manifest](../app/src/main/AndroidManifest.xml) ·
+[Play target API requirements](https://support.google.com/googleplay/android-developer/answer/11926878) ·
+[AGP/API compatibility](https://developer.android.com/build/releases/about-agp#api-level-support).
+
+## 1. Confirm the release scope and account status
+
+- The owner checks Play Console **Home** for pending identity, contact or Android
+  device verification and confirms whether the developer account is **Personal**
+  or **Organization**. If an app entry already exists, confirm its application ID,
+  highest uploaded version code, signing configuration and available tracks.
+  A new personal account may need verification through the Play Console mobile app
+  using a physical Android device.
+- For a personal account created after 2023-11-13, plan for at least **12 opted-in
+  closed testers continuously for 14 days** before applying for Production access.
+  Confirm the requirement on the app Dashboard. Keep real test feedback and record
+  fixes. Internal testing does not count toward that closed-testing requirement.
+- Proposed first Play release: **Today, timetable, course access, deadlines and
+  reminders, widgets, and official announcements**. Defer native Forum, generative
+  AI and health/insurance views unless their checks in section 5 are ready. This is
+  a proposal for the Play build. Confirm it with the owner before changing feature
+  availability. Keep a list of enabled screens, connectors and entry points.
+- Confirm which UIT services the build may access and under what conditions.
+  Decide whether UIT branding is authorized for public distribution. Keep written
+  permission covering the name, logo and relevant in-app/store assets if it exists.
+  Otherwise prepare an independent name and icon, and describe UIT compatibility
+  accurately. Check the launcher, onboarding, sign-in screens, policy and store
+  listing for consistent attribution. A community disclaimer does not grant
+  permission to use an official logo.
+
+**Acceptance:** The owner records the account/track status, application ID,
+branding decision and included features. Any missing school permission or review
+access is assigned an owner before release changes begin.
+
+Sources: [Create an app](https://support.google.com/googleplay/android-developer/answer/9859152) ·
+[Personal account testing requirements](https://support.google.com/googleplay/android-developer/answer/14151465) ·
+[Device verification](https://support.google.com/googleplay/android-developer/answer/14316361) ·
+[Impersonation](https://support.google.com/googleplay/android-developer/answer/9888374) ·
+[Intellectual property](https://support.google.com/googleplay/android-developer/answer/9888072).
+
+## 2. Produce and verify the release artifact
+
+1. Install SDK Platform 36 on the VPS. Update `compileSdk` and `targetSdk` in
+   [the app module](../app/build.gradle.kts) and the shared compile SDK in
+   [the Android library convention](../build-logic/src/main/kotlin/uit.android.library.gradle.kts).
+   AGP 8.9.2 meets the published minimum for API 36. Keep `minSdk = 26` unless
+   testing identifies a reason to change it.
+2. Apply the confirmed ID and version code. Use a code higher than any code
+   previously uploaded for the app. If the owner changes the application ID,
+   check the FileProvider authority, widget behavior and any retained OAuth
+   redirect registrations before signing. Test a fresh install and, if the same ID
+   was distributed before, the real upgrade path with compatible signing.
+3. Configure Play App Signing in Console. The release engineer signs the AAB
+   using the designated **upload key**. Keep key material, passwords, local SDK
+   configuration and generated binaries out of Git. Use the Play **app signing
+   certificate** for any integration that checks the certificate of an installed
+   Play APK. Build without `-PpreviewInstall=true`.
+4. Validate on the VPS before pushing. Use the repository's
+   [CI policy](CI.md) and [commit contract](COMMIT-CONTRACT.md). Run the Android
+   release build, lint and focused tests. Check the AAB with `bundletool validate`
+   and inspect its base manifest for package, version, target API and permissions.
+   For the device APK, check `zipalign -c -P 16 -v 4` and verify native ELF load
+   segments have at least 16 KB alignment on supported 64-bit ABIs. Smoke-test on
+   an Android 16 device and a supported older version. Include a 16 KB Android
+   environment in the release test evidence.
+
+Example commands after release signing and SDK 36 are configured:
+
+```sh
+./gradlew :app:lintRelease :app:testReleaseUnitTest :app:bundleRelease
+bundletool validate --bundle=app/build/outputs/bundle/release/app-release.aab
+sha256sum app/build/outputs/bundle/release/app-release.aab
+```
+
+**Acceptance:** Record commit, app ID, version code, AAB SHA-256, target API,
+signature verification, 16 KB results and device test details in the release
+handoff. A release bundle and a successful Play-track install are separate
+checkpoints. Verify the Play-delivered build during Internal testing, including
+launch, sign-in, disconnect/reconnect, timetable, deadline reminders and widgets.
+
+Sources: [Android 16 behavior changes](https://developer.android.com/about/versions/16/behavior-changes-16) ·
+[App signing](https://developer.android.com/studio/publish/app-signing) ·
+[Bundletool](https://developer.android.com/tools/bundletool) ·
+[16 KB compatibility](https://developer.android.com/guide/practices/page-sizes).
+
+## 3. Prepare reviewer access
+
+- Obtain a dedicated UIT-approved demo account with representative records, or
+  implement a clearly labeled demo path with synthetic data. A demo path must
+  expose enough of each restricted feature to review the behavior. If testing an
+  actual third-party integration requires dedicated access, arrange it with the
+  provider and explain the difference in the reviewer instructions.
+- Write **App access** instructions in English with an exact path from first
+  launch to each restricted feature. Access must be reusable and work from the
+  reviewer's location. Test the instructions on a clean install. Cover any
+  provider access needed by features included in the submitted build.
+- Keep reviewer credentials in the designated Play Console fields. Use a dedicated
+  account or demo data for reviews and screenshots. A student's own UIT account,
+  academic records, API keys and OAuth tokens must stay out of the release bundle,
+  public listing and Git.
+
+**Acceptance:** A tester following the exact Play Console instructions reaches
+each restricted feature from a clean install without the maintainer present.
+Document provider access that is still pending before requesting review.
+
+Source: [Google Play reviewer access requirements](https://support.google.com/googleplay/android-developer/answer/15748846).
+
+## 4. Complete privacy and store declarations
+
+- Publish a public, non-editable privacy page accessible without login. Link it
+  inside the app and in Play Console. Include the developer or app identity,
+  privacy contact, data accessed, recipients, security, retention and deletion.
+  Describe how to disconnect UIT sessions and delete locally stored data. Check
+  whether the submitted build allows creating an account and apply Play's account
+  deletion requirements if it does.
+- Create a data inventory from the release build. For every flow, record the
+  data type, purpose, destination, whether it leaves the device, whether it is
+  optional and how long it is retained. Check UIT SSO, Moodle, Portal, reminders,
+  cached downloads, WebViews and SDKs. If enabled, include Forum, UMA, prompts and
+  selected course context sent to OpenAI or a configured gateway. Use Play's
+  definitions and exceptions when mapping those flows to Data safety answers.
+  A client-side architecture still sends requests to third-party services.
+- Complete **App access**, **Data safety**, **Health apps**, **Ads**, **Content
+  rating** and **Target audience and content** in Console, plus applicable
+  declarations shown for the app. Prepare the developer contact, app title,
+  descriptions, independent or authorized icon, feature graphic and phone
+  screenshots. Inspect all images for student IDs, contact information, private
+  course content and credentials before upload.
+
+**Acceptance:** A reviewer can open the policy from the listing and the app.
+The policy, Data safety form and screenshots match the exact submitted feature set.
+The owner reviews declarations before submission.
+
+Sources: [Prepare an app for review](https://support.google.com/googleplay/android-developer/answer/9859455) ·
+[User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311) ·
+[Data safety definitions](https://support.google.com/googleplay/android-developer/answer/10787469) ·
+[Account deletion requirements](https://support.google.com/googleplay/android-developer/answer/13327111).
+
+## 5. Extra checks for features included on Play
+
+| Feature | Work and acceptance evidence |
+| --- | --- |
+| Forum and messaging | Map the actual user-generated content surfaces, including publicly readable content and direct messages. Verify in-app reporting for content and users, blocking where applicable, terms before publishing, and who receives and acts on reports. Exercise the moderation path in an authorized test environment. [Forum behavior](FORUM-ACCOUNTS.md) · [Play UGC policy](https://support.google.com/googleplay/android-developer/answer/18265346) |
+| Generative AI, including retained provider modes and UMA | Map which screens generate content, implement applicable restricted-content safeguards and in-app reporting, and confirm reports reach a responsible maintainer. Exercise each enabled mode and disclose the data it sends. [Assistant architecture](UIT-ASSISTANT.md) · [UMA integration](UMA.md) · [Play AI content policy](https://support.google.com/googleplay/android-developer/answer/18265346) |
+| Health and insurance in the student profile | Review the actual health/insurance fields and scanned documents exposed in the build. Complete the Health apps declaration according to that access, update the privacy policy and verify storage, sharing and deletion behavior. Complete the declaration even if the submitted build has no health features. [Student profile](STUDENT-PROFILE.md) · [Play Health apps declaration](https://support.google.com/googleplay/android-developer/answer/14738291) |
+| Deferred features | Enumerate and verify every entry point in the Play variant, including navigation, search, notifications, widgets and deep links. Check that the deferred feature cannot run or send data through another entry point. Keep feature availability and release claims consistent. |
+
+## 6. Release sequence and handback
+
+1. Upload the validated AAB to **Internal testing**. Install from Google Play,
+   record the real-device smoke results and verify the submitted signing identity
+   and version. Fix findings before promoting the artifact.
+2. If required, publish a **Closed testing** release and invite real testers.
+   Collect feedback, maintain the required opt-in period and apply for Production
+   access from the Dashboard after the Console confirms eligibility.
+3. The owner confirms the artifact, countries, store listing, declarations and
+   Production access before submitting for review. After approval, verify the
+   public listing and installation in a target country.
+4. Hand back the artifact checksum, release commit, Console track/status,
+   verification results, approved feature list, public policy URL, reviewer-access
+   confirmation and outstanding follow-up work. Keep credentials and private
+   tester information out of the handback notes.
+
+Sources: [Set up testing tracks](https://support.google.com/googleplay/android-developer/answer/9845334) ·
+[Prepare and roll out a release](https://support.google.com/googleplay/android-developer/answer/9859348).
+
+## Current status & remaining TODOs (2026-12-10)
+
+Done on VPS:
+- Installed Android SDK Platform 36 and Build-Tools 36.0.0 in `/tmp/uit-android-sdk`, plus Temurin JDK 21 via `mise`.
+- Updated `compileSdk = 36` and `targetSdk = 36` in [app/build.gradle.kts](../app/build.gradle.kts) and `compileSdk = 36` in [uit.android.library.gradle.kts](../build-logic/src/main/kotlin/uit.android.library.gradle.kts), with optional `keystore.properties` release signing support.
+- Verified `./gradlew :app:lintRelease :app:testReleaseUnitTest :app:bundleRelease` passes (unsigned `app-release.aab` built).
+
+Remaining TODOs when ready to release:
+- [ ] **Git & PRs:** Review/commit local changes on `fix/courses-reconnect` (and decide whether to merge open PRs `#97` UMA / `#98` SE114 & policy before cutting a clean release branch from `main`).
+- [ ] **Signing:** Provide or generate the upload keystore and create local `keystore.properties` (ignored by Git), then rebuild and verify signed `app-release.aab` + `bundletool validate`.
+- [ ] **Version & ID:** Confirm `applicationId` (`vn.edu.uit.mobile`) and `versionCode` (`7` or bump if needed) before uploading to Play Console.
+- [ ] **Policy & Console:** Publish the public privacy policy URL (accessible without login), prepare reviewer demo access instructions, and complete Play Console declarations + upload to Internal/Closed testing.

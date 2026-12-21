@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     kotlin("android")
@@ -5,11 +7,11 @@ plugins {
 }
 android {
     namespace = "vn.edu.uit.mobile"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "vn.edu.uit.mobile"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 7
         versionName = "0.1.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -22,6 +24,28 @@ android {
         }
     } else {
         defaultConfig.manifestPlaceholders["appLabel"] = "@string/brand_name"
+    }
+    val keystorePropertiesFile = rootProject.file("keystore.properties")
+    val keystoreProperties = Properties()
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
+    }
+    signingConfigs {
+        if (keystorePropertiesFile.exists()) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            if (keystorePropertiesFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
     }
     buildFeatures { compose = true }
     testOptions { unitTests.isIncludeAndroidResources = true }
@@ -122,7 +146,7 @@ tasks.withType<Test>().configureEach {
     outputs.doNotCacheIf("Retrieval phone review must replay actual source/results") { preview }
 }
 
- tasks.withType<Test>().configureEach {
+tasks.withType<Test>().configureEach {
     providers.gradleProperty("umaCapture").orNull?.let { capture ->
         systemProperty("uit.uma.capture", capture)
         outputs.upToDateWhen { false }

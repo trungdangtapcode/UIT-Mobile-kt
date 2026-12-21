@@ -49,6 +49,8 @@ import vn.edu.uit.mobile.data.observeDownloadWifi
 import vn.edu.uit.mobile.designsystem.*
 import vn.edu.uit.mobile.domain.*
 import vn.edu.uit.mobile.forum.*
+import vn.edu.uit.mobile.model.PortalSession
+import vn.edu.uit.mobile.model.PortalType
 import vn.edu.uit.mobile.schedule.*
 import vn.edu.uit.mobile.widgets.*
 
@@ -115,20 +117,22 @@ class MainActivity : ComponentActivity() {
                     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
                     val accountState by auth.uiState.collectAsStateWithLifecycle()
                     LaunchedEffect(accountState.accounts) { if (accountState.accounts.isNotEmpty()) repository.refresh() }
-                    val login: (String) -> Unit = { base ->
-                        UnifiedSsoLoginController(this).launch(base, onResult = { sessions ->
-                            lifecycleScope.launch {
-                                try {
-                                    accounts.saveSessions(sessions)
-                                    repository.refresh()
-                                    if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } catch (e: kotlinx.coroutines.CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    Toast.makeText(this@MainActivity, "Unable to save the session. Please try again.", Toast.LENGTH_LONG).show()
-                                }
+                    fun saveLogin(sessions: List<PortalSession>, requestNotificationPermission: Boolean) {
+                        lifecycleScope.launch {
+                            try {
+                                accounts.saveSessions(sessions)
+                                repository.refresh()
+                                if (requestNotificationPermission && Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Toast.makeText(this@MainActivity, "Unable to save the session. Please try again.", Toast.LENGTH_LONG).show()
                             }
-                        }, onError = { Toast.makeText(this, it, Toast.LENGTH_LONG).show() })
+                        }
+                    }
+                    val showLoginError: (String) -> Unit = { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
+                    val login: (String) -> Unit = { base ->
+                        UnifiedSsoLoginController(this).launch(base, onResult = { saveLogin(it, true) }, onError = showLoginError)
                     }
                     UitShell(repository, dashboard, schedule, workload, revision, courses, search, passages, downloads, bookmarks, study, practice, tutor, knowledge, reading, forum, inbox, academic, studentProfile, announcements, assistant, uma, {
                         UmaSsoLoginController(this).launch(onResult = uma::connect, onError = { Toast.makeText(this, it, Toast.LENGTH_LONG).show() })
@@ -160,6 +164,13 @@ class MainActivity : ComponentActivity() {
                                 LanguagePreference.write(this, it)
                                 WidgetRuntime.requestRender(this)
                                 recreate()
+                            },
+                            onReconnect = { account ->
+                                if (account.portal == PortalType.MOODLE && account.baseUrl == "https://courses.uit.edu.vn") {
+                                    UnifiedSsoLoginController(this).reconnectCourses(account, onResult = { saveLogin(listOf(it), false) }, onError = showLoginError)
+                                } else {
+                                    login(if (account.portal == PortalType.MOODLE) account.baseUrl else "https://courses.uit.edu.vn")
+                                }
                             }
                         )
                     }

@@ -10,6 +10,7 @@
     <string name="sso_preparing">Đang chuẩn bị đăng nhập an toàn…</string>
     <string name="sso_loading">Đang tải %1$s…</string>
     <string name="sso_ready">Đăng nhập trên %1$s</string>
+    <string name="sso_account_mismatch">Bạn đã đăng nhập bằng tài khoản Courses khác. Hãy thử lại với tài khoản đã chọn.</string>
     <string name="sso_portal_connecting">Đã kết nối Moodle. Đang kết nối UIT Portal bằng cùng phiên SSO…</string>
     <string name="sso_timeout">Trang đăng nhập phản hồi quá lâu. Kiểm tra kết nối và thử lại.</string>
     <string name="sso_network_error">Không tải được trang đăng nhập (lỗi mạng %1$d). Kiểm tra kết nối và thử lại.</string>

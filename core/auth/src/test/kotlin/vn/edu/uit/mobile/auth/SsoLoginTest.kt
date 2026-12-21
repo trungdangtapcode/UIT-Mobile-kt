@@ -22,7 +22,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowDialog
 import vn.edu.uit.mobile.core.auth.R
+import vn.edu.uit.mobile.model.Account
 import vn.edu.uit.mobile.model.PortalSession
+import vn.edu.uit.mobile.model.PortalType
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -42,6 +44,20 @@ class SsoLoginTest {
         shadowOf(Looper.getMainLooper()).idle()
         return ShadowDialog.getLatestDialog()
     }
+
+    private fun reconnect(): android.app.Dialog {
+        val account = Account("https://courses.uit.edu.vn:123", "https://courses.uit.edu.vn", 123, "Test Student", PortalType.MOODLE)
+        UnifiedSsoLoginController(activity).reconnectCourses(account, onResult = { sessions += listOf(it) }, onError = { errors += it })
+        shadowOf(Looper.getMainLooper()).idle()
+        return ShadowDialog.getLatestDialog()
+    }
+
+    private fun finishMoodlePage(web: WebView, result: String) {
+        web.webViewClient.onPageFinished(web, shadowOf(web).lastLoadedUrl)
+        shadowOf(web).lastEvaluatedJavascriptCallback.onReceiveValue(JsonPrimitive(result).toString())
+    }
+
+    private fun moodleIdentity(userId: Long): String = """{"sesskey":"synthetic-key","origin":"https://courses.uit.edu.vn","profileHref":"https://courses.uit.edu.vn/user/profile.php?id=$userId","name":"Test Student"}"""
 
     private fun android.app.Dialog.web(): WebView {
         fun find(view: View): WebView? {
@@ -176,5 +192,54 @@ class SsoLoginTest {
         assertEquals("MoodleSession=synthetic-session", result[0].cookie)
         assertEquals("ums_portal_session=synthetic-portal", result[1].cookie)
         assertFalse(dialog.isShowing)
+    }
+
+    @Test fun reconnectFollowsTheCurrentSsoLinkAndFinishesWithoutPortal() {
+        val dialog = reconnect()
+        val web = dialog.web()
+        val sso = "https://courses.uit.edu.vn/auth/oauth2/login.php?id=4&sesskey=synthetic-guest-key"
+        finishMoodlePage(web, """{"origin":"https://courses.uit.edu.vn","ssoHref":"$sso"}""")
+        assertEquals(sso, shadowOf(web).lastLoadedUrl)
+        assertTrue(sessions.isEmpty())
+
+        web.loadUrl("https://courses.uit.edu.vn/my/")
+        CookieManager.getInstance().setCookie("https://courses.uit.edu.vn", "MoodleSession=synthetic-session")
+        finishMoodlePage(web, moodleIdentity(123))
+        assertFalse(dialog.isShowing)
+        assertEquals(123L, sessions.single().single().account.userId)
+        assertEquals("MoodleSession=synthetic-session", sessions.single().single().cookie)
+        assertEquals("https://courses.uit.edu.vn/my/", shadowOf(web).lastLoadedUrl)
+    }
+
+    @Test fun reconnectLeavesTheLoginPageAvailableWhenTheLinkChangesOrReturnsToIt() {
+        val web = reconnect().web()
+        val login = "https://courses.uit.edu.vn/login/index.php"
+        val unexpected = "https://portal.uit.edu.vn/auth/oauth2/login.php?id=4&sesskey=synthetic-guest-key"
+        finishMoodlePage(web, """{"origin":"https://courses.uit.edu.vn","ssoHref":"$unexpected"}""")
+        assertEquals(login, shadowOf(web).lastLoadedUrl)
+        val current = "https://courses.uit.edu.vn/auth/oauth2/login.php?id=4&sesskey=synthetic-guest-key"
+        val response = """{"origin":"https://courses.uit.edu.vn","ssoHref":"$current"}"""
+        finishMoodlePage(web, response)
+        assertEquals(current, shadowOf(web).lastLoadedUrl)
+        web.loadUrl(login)
+        finishMoodlePage(web, response)
+        assertEquals(login, shadowOf(web).lastLoadedUrl)
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test fun reconnectRejectsADifferentAccountAndRetryClearsItsCookies() {
+        val dialog = reconnect()
+        val web = dialog.web()
+        web.loadUrl("https://courses.uit.edu.vn/my/")
+        val jar = CookieManager.getInstance()
+        jar.setCookie("https://courses.uit.edu.vn", "MoodleSession=other-student")
+        finishMoodlePage(web, moodleIdentity(456))
+        assertTrue(sessions.isEmpty())
+        assertTrue(errors.single().contains("different Courses account"))
+
+        dialog.findViewById<Button>(R.id.sso_retry).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(jar.getCookie("https://courses.uit.edu.vn").orEmpty().isEmpty())
+        assertEquals("https://courses.uit.edu.vn/login/index.php", shadowOf(web).lastLoadedUrl)
     }
 }

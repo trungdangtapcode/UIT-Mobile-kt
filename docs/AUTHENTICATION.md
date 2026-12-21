@@ -20,6 +20,27 @@ action can save the Moodle session. A successful sign-in connects both services.
 Loading, timeout, HTTP, TLS and renderer failures have native feedback and a Close
 control. Retry starts at a safe login entry rather than replaying a submitted form.
 
+For a linked current Courses account, **Sign in again** uses a shorter recovery
+flow. It opens the official Courses login page to obtain its current Moodle
+session state, then follows the single same-origin UIT OAuth entry displayed by
+that page. The login form remains available if the expected entry changes. Once
+Courses returns a valid session for the same Moodle account, the app saves that
+session and closes the dialog without opening Portal or requesting notification
+permission again. A different Moodle account is rejected and can be retried
+with a clean browser session. The recovery flow preserves the service's own
+timeout and interactive SSO requirements.
+
+On 2026-11-25, the unauthenticated Courses `tool_mobile_get_public_config`
+response reported that web services and the Moodle mobile service were enabled,
+advertised a mobile launch URL, and listed UIT SSO as an identity provider. A
+separate unauthenticated request followed the live Courses login page's OAuth
+link to the official UIT SSO form using the guest cookies from that same session.
+These checks used no student credentials. Mobile service availability is a reason
+to evaluate a dedicated mobile token integration. It does not establish token
+issuance for UIT Mobile, API coverage, or token lifetime on this site. See the
+[Moodle public configuration API](https://phpdoc.moodledev.io/4.4/db/d1f/classtool__mobile_1_1api.html)
+and [Moodle session timeout settings](https://docs.moodle.org/502/en/Administration_FAQ#My_site_is_logging_users_out_to_quickly).
+
 UIT announced migration of the old student services to
 [`portal.uit.edu.vn` in July 2026](https://ctsv.uit.edu.vn/bai-viet/thong-bao-ve-viec-chuyen-doi-cong-thong-tin-sinh-vien-portaluiteduvn).
 The old Drupal `/user/login` page is not the current portal's SSO entry. Historical

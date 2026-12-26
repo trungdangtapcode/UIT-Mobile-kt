@@ -1,0 +1,102 @@
+\usepackage{fontspec,graphicx,booktabs,tabularx,array,fancyvrb,tikz}
+\usetikzlibrary{arrows.meta}
+
+\usefonttheme{professionalfonts}
+\setsansfont{BeVietnamPro-Regular.ttf}[
+  Path=assets/fonts/,
+  WordSpace=1.12,
+  BoldFont=BeVietnamPro-Bold.ttf,
+  ItalicFont=BeVietnamPro-Italic.ttf
+]
+\setmonofont{IBMPlexMono-Regular.ttf}[Path=assets/fonts/,Scale=.96]
+
+\definecolor{UITInk}{HTML}{122340}
+\definecolor{UITNavy}{HTML}{112957}
+\definecolor{UITBlue}{HTML}{174EB3}
+\definecolor{UITAccent}{HTML}{4D89EE}
+\definecolor{UITMuted}{HTML}{435674}
+\definecolor{UITLine}{HTML}{CED9EC}
+\definecolor{UITPale}{HTML}{F0F5FE}
+\definecolor{UITSoft}{HTML}{E5EFFD}
+\definecolor{UITLight}{HTML}{D6E6FF}
+
+\tikzset{
+  link box/.style={draw=UITLine,fill=UITPale,text=UITInk,align=left,
+    inner xsep=3mm,inner ysep=2.6mm,outer sep=.3mm,font=\SmallBody},
+  link outcome/.style={link box,text width=48mm,minimum height=19mm},
+  link stage/.style={link box,text width=32mm,minimum height=13mm},
+  link emphasis/.style={fill=UITSoft,draw=UITAccent},
+  link arrow/.style={-{Stealth[length=1.8mm]},draw=UITBlue,line width=.65pt,shorten >=1.25mm},
+  link box arrow/.style={link arrow,shorten <=1.2mm}
+}
+
+\setbeamersize{text margin left=10mm,text margin right=10mm}
+\setbeamercolor{normal text}{fg=UITInk,bg=white}
+\setbeamercolor{frametitle}{fg=UITInk}
+\setbeamercolor{structure}{fg=UITBlue}
+\setbeamercolor{summary footer}{fg=UITMuted,bg=white}
+\setbeamertemplate{navigation symbols}{}
+\hypersetup{colorlinks=true,urlcolor=UITBlue,linkcolor=UITBlue}
+\setlength{\emergencystretch}{1em}
+
+\newcommand{\Body}{\fontsize{10.5}{14.5}\selectfont\raggedright}
+\newcommand{\SmallBody}{\fontsize{9.4}{13.2}\selectfont}
+\newcommand{\Label}[1]{{\color{UITBlue}\bfseries\fontsize{8.5}{11.5}\selectfont #1}}
+\newcommand{\Subheading}[1]{\noindent\Label{\vrule width 0pt height 9pt depth 2.5pt #1}\par\vspace{1.1mm}}
+\newcommand{\SectionGap}{\par\addvspace{3.8mm}}
+\newcommand{\Code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\Credit}[1]{\par\addvspace{1.25mm}\noindent{\color{UITMuted}\fontsize{8}{10.6}\selectfont #1\par}}
+
+\setbeamertemplate{frametitle}{%
+  \nointerlineskip
+  \begin{beamercolorbox}[wd=\textwidth]{frametitle}
+    \vskip4.5mm
+    {\Label{\insertsectionhead}\par}
+    \vskip1.1mm
+    {\bfseries\fontsize{16}{20}\selectfont\raggedright\insertframetitle\par}
+    \vskip2.1mm
+    {\color{UITAccent}\hrule width 9mm height .65pt}
+    \vskip1.15mm
+  \end{beamercolorbox}%
+}
+
+\setbeamertemplate{footline}{%
+  \vbox{%
+    {\color{UITLine}\hrule height .4pt}%
+    \begin{beamercolorbox}[wd=\paperwidth,ht=4.5mm,dp=2.4mm,leftskip=10mm,rightskip=10mm]{summary footer}
+      {\fontsize{8}{10}\selectfont SE114 \enspace\textperiodcentered\enspace Deep Links và App Links}
+      \hfill{\bfseries\fontsize{8.5}{11}\selectfont
+        \ifnum\insertframenumber<10 0\fi\insertframenumber\ / \inserttotalframenumber}
+    \end{beamercolorbox}%
+  }%
+}
+
+\newcommand{\Panel}[2][UITPale]{%
+  \par\noindent
+  \begingroup
+  \setlength{\fboxsep}{3.1mm}\setlength{\fboxrule}{.45pt}%
+  \fcolorbox{UITLine}{#1}{%
+    \begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}
+      \raggedright #2\par
+    \end{minipage}}%
+  \endgroup\par
+}
+\newcommand{\Flow}[3]{%
+  \noindent
+  \begin{minipage}[c]{.29\linewidth}\Panel{#1}\end{minipage}\hfill
+  {\color{UITBlue}\(\longrightarrow\)}\hfill
+  \begin{minipage}[c]{.29\linewidth}\Panel{#2}\end{minipage}\hfill
+  {\color{UITBlue}\(\longrightarrow\)}\hfill
+  \begin{minipage}[c]{.29\linewidth}\Panel[UITSoft]{#3}\end{minipage}\par
+}
+\newcommand{\LabeledRow}[2]{%
+  \noindent
+  \begin{minipage}[t]{.145\linewidth}\Label{#1}\end{minipage}\hfill
+  \begin{minipage}[t]{.83\linewidth}\raggedright #2\end{minipage}\par
+}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\renewcommand{\arraystretch}{1.28}
+\newcommand{\CodeSize}{\fontsize{8.7}{10.55}\selectfont}
+\newcommand{\KotlinSize}{\fontsize{8.45}{10.8}\selectfont}
+\input{snippets/code-style}

@@ -5,7 +5,7 @@ Start release work on a dedicated branch from an agreed commit and record that
 commit in the release notes. Build on the Linux VPS and use Play Console in a
 browser for the upload.
 
-## Current readiness
+## Initial audit findings
 
 | Area | Verified in the audit | Open work |
 | --- | --- | --- |
@@ -58,7 +58,7 @@ Sources: [Create an app](https://support.google.com/googleplay/android-developer
 
 ## 2. Produce and verify the release artifact
 
-1. Install SDK Platform 36 on the VPS. Update `compileSdk` and `targetSdk` in
+1. Install SDK Platform 36 on the VPS. Verify `compileSdk` and `targetSdk` in
    [the app module](../app/build.gradle.kts) and the shared compile SDK in
    [the Android library convention](../build-logic/src/main/kotlin/uit.android.library.gradle.kts).
    AGP 8.9.2 meets the published minimum for API 36. Keep `minSdk = 26` unless
@@ -190,7 +190,7 @@ Done on VPS:
 - Verified `./gradlew :app:lintRelease :app:testReleaseUnitTest :app:bundleRelease` passes (unsigned `app-release.aab` built).
 
 Remaining TODOs when ready to release:
-- [ ] **Git & PRs:** Review/commit local changes on `fix/courses-reconnect` (and decide whether to merge open PRs `#97` UMA / `#98` SE114 & policy before cutting a clean release branch from `main`).
+- [ ] **Release branch** — Choose a reviewed commit from `main` and record its SHA for the release.
 - [ ] **Signing:** Provide or generate the upload keystore and create local `keystore.properties` (ignored by Git), then rebuild and verify signed `app-release.aab` + `bundletool validate`.
 - [ ] **Version & ID:** Confirm `applicationId` (`vn.edu.uit.mobile`) and `versionCode` (`7` or bump if needed) before uploading to Play Console.
 - [ ] **Policy & Console:** Publish the public privacy policy URL (accessible without login), prepare reviewer demo access instructions, and complete Play Console declarations + upload to Internal/Closed testing.

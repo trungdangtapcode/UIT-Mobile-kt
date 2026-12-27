@@ -181,6 +181,35 @@ class AssistantDesignTest {
         assertFalse(sent)
     }
 
+    @Test fun publicDiscoveryRequiresAnExplicitSelectionAndWorksWithoutAnAiKey() {
+        var selection: AssistantScope? = null
+        var question = ""
+        compose.setContent {
+            val chat = workspace.copy(scope = AssistantScope(online = true, discoverForum = true), turns = emptyList())
+            AssistantContent(
+                AssistantUiState(AssistantLibrary(listOf(chat)), selected = chat.id),
+                onCreate = { _, scope -> selection = scope },
+                onAsk = { question = it }
+            )
+        }
+        compose.onNodeWithText("UIT notices and public Forum").assertIsDisplayed()
+        compose.onNodeWithTag("assistant-question").performTextInput("Registration dates")
+        compose.onNodeWithTag("assistant-send").assertIsEnabled().performClick()
+        assertEquals("Registration dates", question)
+        assertNull(selection)
+    }
+
+    @Test fun generalSearchAndAPinnedTopicAreMutuallyExclusive() {
+        var scope: AssistantScope? = null
+        compose.setContent { UitTheme { AssistantContent(AssistantUiState(), onCreate = { _, value -> scope = value }) } }
+        compose.onNodeWithText("Create workspace").performClick()
+        compose.onNodeWithText("Workspace name").performTextInput("Campus")
+        compose.onNodeWithTag("assistant-online").assertIsOff().performClick()
+        compose.onNodeWithTag("assistant-discover-forum").performScrollTo().assertIsOff().performClick()
+        compose.onNodeWithText("Save", substring = false).performScrollTo().performClick()
+        assertEquals(AssistantScope(online = true, discoverForum = true), scope)
+    }
+
     @Test fun invalidForumLinkCannotCreateAWorkspace() {
         var selected: AssistantScope? = null
         compose.setContent { UitTheme { AssistantContent(AssistantUiState(), onCreate = { _, scope -> selected = scope }) } }

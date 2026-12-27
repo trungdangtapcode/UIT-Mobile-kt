@@ -16,7 +16,9 @@ tasks.register("writeChatGptProbeClasspath") {
                 val target = snapshot.resolve("$index-${source.name}")
                 if (source.isDirectory) source.copyRecursively(target, overwrite = true) else source.copyTo(target, overwrite = true)
                 target.absolutePath
-            } else source.absolutePath
+            } else {
+                source.absolutePath
+            }
         }
         output.writeText(paths.joinToString(File.pathSeparator))
     }
@@ -56,6 +58,10 @@ tasks.withType<Test>().configureEach {
 }
 
 tasks.withType<Test>().configureEach {
+    val discoveryLive = providers.gradleProperty("discoveryLive").getOrElse("false").toBoolean()
+    systemProperty("uit.discovery.live", discoveryLive.toString())
+    outputs.upToDateWhen { !discoveryLive }
+    outputs.doNotCacheIf("Public discovery evaluation must use current sources") { discoveryLive }
     val live = providers.gradleProperty("assistantLive").getOrElse("false").toBoolean()
     systemProperty("uit.assistant.live", live.toString())
     systemProperty("uit.assistant.live.output", layout.buildDirectory.dir("outputs/assistant-live").get().asFile.absolutePath)

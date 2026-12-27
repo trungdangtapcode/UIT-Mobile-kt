@@ -142,7 +142,12 @@ class AssistantViewModel(private val repository: AssistantRepository, private va
         mutable.update { it.copy(busy = true, progress = AssistantProgress("thinking"), problem = null, diagnostic = null) }
         request = viewModelScope.launch {
             try {
-                repository.ask(id, question, language) { progress -> mutable.update { it.copy(progress = progress) } }
+                val publish: (AssistantProgress) -> Unit = { progress -> mutable.update { it.copy(progress = progress) } }
+                if (state.value.connection.configured) {
+                    repository.ask(id, question, language, publish)
+                } else {
+                    repository.search(id, question, language, publish)
+                }
             } catch (_: TimeoutCancellationException) {
                 mutable.update { it.copy(problem = AssistantProblem.TIMEOUT, diagnostic = ChatGptDiagnostic(0, "assistant_timeout", operation = "assistant", phase = "tool_loop")) }
             } catch (e: CancellationException) {

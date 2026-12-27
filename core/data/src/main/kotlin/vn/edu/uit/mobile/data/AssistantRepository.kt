@@ -85,7 +85,10 @@ internal class LocalAssistantRepository(
             commit(AssistantLibrary(), reset = true)
         }
     }
-    override suspend fun ask(id: String, question: String, language: String, progress: (AssistantProgress) -> Unit) = withContext(Dispatchers.IO) {
+    override suspend fun ask(id: String, question: String, language: String, progress: (AssistantProgress) -> Unit) = runTurn(id, question, language, progress, searchOnly = false)
+    override suspend fun search(id: String, question: String, language: String, progress: (AssistantProgress) -> Unit) = runTurn(id, question, language, progress, searchOnly = true)
+
+    private suspend fun runTurn(id: String, question: String, language: String, progress: (AssistantProgress) -> Unit, searchOnly: Boolean) = withContext(Dispatchers.IO) {
         AssistantRules.question(question, language)
         initialize()
         check(runMutex.tryLock()) { "An assistant request is already running" }
@@ -94,9 +97,10 @@ internal class LocalAssistantRepository(
         var revision = 0L
         val turnId = UUID.randomUUID().toString()
         try {
-            val runner = AssistantRunner(model(), announcements, forum)
+            val runner = AssistantRunner(if (searchOnly) null else model(), announcements, forum)
             val workspace = mutex.withLock {
                 val old = library.value.workspaces.first { it.id == id }
+                require(!searchOnly || old.scope.online)
                 require(old.turns.size < AssistantRules.TURNS) { "Create a new workspace to continue" }
                 token = epoch
                 revision = old.revision + 1
@@ -112,8 +116,10 @@ internal class LocalAssistantRepository(
             guard()
             mutex.withLock {
                 check(epoch == token)
+                currentCoroutineContext().ensureActive()
+                require(answer.evidence.all { it.source?.let { source -> announcements.state.value.sources.getValue(source).enabled } != false })
                 val old = library.value.workspaces.first { it.id == id && it.revision == revision }
-                val turn = old.turns.last().copy(status = AssistantTurnStatus.COMPLETE, facts = answer.facts, evidence = answer.evidence, events = answer.events, model = answer.model, coverage = answer.coverage, forumCoverage = answer.forumCoverage)
+                val turn = old.turns.last().copy(status = AssistantTurnStatus.COMPLETE, facts = answer.facts, evidence = answer.evidence, events = answer.events, model = answer.model, coverage = answer.coverage, forumCoverage = answer.forumCoverage, discovery = answer.discovery)
                 commit(library.value.copy(workspaces = library.value.workspaces.map { if (it.id == id) old.copy(turns = old.turns.dropLast(1) + turn) else it }))
             }
         } catch (error: Exception) {

@@ -4,10 +4,15 @@ from pathlib import Path
 
 CONTRACT = json.loads(Path(__file__).with_name("assistant_contract.json").read_text())
 TOOL_NAMES = {item["name"] for item in CONTRACT["tools"]}
+DISCOVERY_NAMES = {item["name"] for item in CONTRACT["discoveryTools"]}
 
 
 def request(data):
-    if set(data) != {"version", "mode", "input", "step", "language"}:
+    fields = {"version", "mode", "input", "step", "language"}
+    if data.get("discovery") is True:
+        fields.add("discovery")
+    allowed_names = DISCOVERY_NAMES if "discovery" in fields else TOOL_NAMES
+    if set(data) != fields:
         raise ValueError("Invalid assistant fields")
     if type(data["step"]) is not int or not 0 <= data["step"] < 6 or data["language"] not in {"English", "Vietnamese"}:
         raise ValueError("Invalid assistant step or language")
@@ -26,7 +31,7 @@ def request(data):
                 if not all(isinstance(part, dict) and part.get("type") == "output_text" and isinstance(part.get("text"), str) for part in content):
                     raise ValueError("Only text message parts are accepted")
         elif kind == "function_call":
-            if item.get("name") not in TOOL_NAMES:
+            if item.get("name") not in allowed_names:
                 raise ValueError("Unknown assistant tool")
         elif kind not in {"function_call_output", "reasoning"}:
             raise ValueError("Unknown input type")
@@ -35,9 +40,10 @@ def request(data):
 
 def payload(model, data):
     request(data)
+    discovery = data.get("discovery", False)
     return {"model": model, "store": False,
-            "instructions": CONTRACT["instructions"] + "\nRequested language: " + data["language"],
-            "input": data["input"], "tools": CONTRACT["tools"],
+            "instructions": CONTRACT["discoveryInstructions" if discovery else "instructions"] + "\nRequested language: " + data["language"],
+            "input": data["input"], "tools": CONTRACT["discoveryTools" if discovery else "tools"],
             "tool_choice": "required" if data["step"] == 0 else "auto",
             "parallel_tool_calls": False, "max_output_tokens": 5000,
             "include": ["reasoning.encrypted_content"],
@@ -53,7 +59,7 @@ def result(data):
     for item in output:
         if item.get("type") not in {"reasoning", "function_call", "message"}:
             raise ValueError("Invalid output type")
-        if item.get("type") == "function_call" and item.get("name") not in TOOL_NAMES:
+        if item.get("type") == "function_call" and item.get("name") not in (TOOL_NAMES | DISCOVERY_NAMES):
             raise ValueError("Unknown assistant tool")
         if any(part.get("type") == "refusal" for part in item.get("content", [])):
             raise ValueError("Refused assistant output")

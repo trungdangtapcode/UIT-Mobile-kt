@@ -44,6 +44,8 @@ class AssistantProtocolTest {
         val contract = Json.parseToJsonElement(file.readText()).jsonObject
         assertEquals(AssistantProtocol.INSTRUCTIONS, contract.getValue("instructions").jsonPrimitive.content)
         assertEquals(AssistantProtocol.tools, contract.getValue("tools"))
+        assertEquals(AssistantProtocol.DISCOVERY_INSTRUCTIONS, contract.getValue("discoveryInstructions").jsonPrimitive.content)
+        assertEquals(AssistantProtocol.discoveryTools, contract.getValue("discoveryTools"))
         assertEquals(AssistantProtocol.schema, contract.getValue("schema"))
     }
 

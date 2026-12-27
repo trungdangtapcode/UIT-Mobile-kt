@@ -362,10 +362,11 @@ private fun UitShell(
                 val forumSeed = assistantSeed?.takeIf { it.startsWith("forum:") }?.split(':')?.let { parts ->
                     if (parts.size == 4) AssistantForumScope(parts[1].toLong(), parts[2].toInt(), parts[3].toInt()) else null
                 }
+                val studentChat = repository.studentContext?.let { source -> ownedViewModel { StudentChatViewModel(source) } }
                 AssistantScreen(assistant, {
                     showAssistant = false
                     assistantSeed = null
-                }, initialUrl = assistantSeed.takeIf { forumSeed == null }, initialForum = forumSeed, uma = uma, onUmaLogin = onUmaLogin) { url ->
+                }, initialUrl = assistantSeed.takeIf { forumSeed == null }, initialForum = forumSeed, uma = uma, onUmaLogin = onUmaLogin, studentChat = studentChat, onAccounts = { showAccounts = true }) { url ->
                     showAssistant = false
                     assistantSeed = null
                     returnToAssistant = true

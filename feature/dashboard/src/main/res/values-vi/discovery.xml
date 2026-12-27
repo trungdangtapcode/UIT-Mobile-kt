@@ -16,4 +16,11 @@
     <string name="as_no_network">Chưa kết nối được nguồn đã chọn. Kiểm tra mạng và thử lại.</string>
     <string name="as_rate_limit">Nguồn tin đang giới hạn lượt truy cập. Hãy thử lại sau.</string>
     <string name="as_search_disabled">Các nguồn đã chọn đang tắt. Mở cài đặt thông báo để bật lại.</string>
+    <string name="as_ctsv_search">CTSV chỉ nhận cụm chủ đề công khai có sẵn trong ứng dụng. Yêu cầu tìm kiếm đến UIT không chứa toàn bộ câu hỏi.</string>
+    <string name="as_enable_public">Bật %1$s trong Thông báo trường</string>
+    <string name="as_link_enabled">Chọn nguồn để dùng trong cuộc trò chuyện này.</string>
+    <string name="as_search_privacy">Tìm kiếm hiển thị trích đoạn nguồn công khai. Hội thoại công khai và trích dẫn được lưu trên máy, dùng chung qua các lần đăng nhập.</string>
+    <string name="as_saved_excerpt">Trích đoạn đã lưu · chưa cập nhật được</string>
+    <string name="as_excerpt_caution">Xem ngày đăng và đối tượng áp dụng trong thông báo gốc.</string>
+    <string name="as_without_ai">Tìm trích đoạn không dùng AI</string>
 </resources>

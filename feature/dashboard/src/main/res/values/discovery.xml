@@ -16,4 +16,11 @@
     <string name="as_no_network">Could not reach the selected sources. Check your connection and retry.</string>
     <string name="as_rate_limit">The source asked us to wait. Try again later.</string>
     <string name="as_search_disabled">Selected sources are disabled. Open announcement settings to enable them.</string>
+    <string name="as_ctsv_search">CTSV receives only public topic phrases from the app vocabulary. The complete question stays out of UIT search requests.</string>
+    <string name="as_enable_public">Enable %1$s in Announcements</string>
+    <string name="as_link_enabled">Select this source to include it in this workspace.</string>
+    <string name="as_search_privacy">Search shows excerpts from public sources. Public chat history and evidence are saved on this device across sign-ins.</string>
+    <string name="as_saved_excerpt">Saved excerpt · refresh unavailable</string>
+    <string name="as_excerpt_caution">Check the publication date and audience in the original notice.</string>
+    <string name="as_without_ai">Find excerpts without AI</string>
 </resources>

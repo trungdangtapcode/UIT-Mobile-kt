@@ -120,6 +120,19 @@ import vn.edu.uit.mobile.model.*
     )
 }
 
+@Composable fun CalendarSyncNotice(months: List<CalendarMonthSync>, enabled: Boolean = true, onRetry: () -> Unit) {
+    val missing = months.filter { it.failed }.distinctBy { it.year to it.month }
+    if (missing.isEmpty()) return
+    val dates = missing.sortedBy { it.year * 12 + it.month }.joinToString(", ", limit = 3) { "%02d/%d".format(it.month, it.year) }
+    Row(
+        Modifier.fillMaxWidth().clip(TechnicalShapes.Field).background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.08f)).padding(start = 12.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(stringResource(R.string.calendar_partial, dates), Modifier.weight(1f).padding(vertical = 10.dp), style = MaterialTheme.typography.bodySmall)
+        TextButton(onRetry, enabled = enabled, shape = TechnicalShapes.Control) { Text(stringResource(R.string.rich_retry)) }
+    }
+}
+
 @Composable fun InlineNotice(text: String, error: Boolean = false) {
     val color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     Row(
@@ -213,7 +226,11 @@ fun scheduleColor(kind: ScheduleKind): Color = when (kind) {
 @Composable fun DeadlineCard(event: CalendarEvent, now: Long, courseName: String = "", modifier: Modifier = Modifier) {
     val due = Instant.fromEpochSeconds(event.start).toLocalDateTime(UitTimeZone).date
     val urgent = event.needsAction && event.start - now < 86400
-    val status = if (event.submitted == true) stringResource(R.string.schedule_status_submitted) else relativeDue(event.start, now)
+    val status = when {
+        event.stale -> stringResource(R.string.calendar_stale)
+        event.submitted == true -> stringResource(R.string.schedule_status_submitted)
+        else -> relativeDue(event.start, now)
+    }
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(Modifier.width(36.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {

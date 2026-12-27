@@ -13,7 +13,7 @@ data class AssignmentReminderPolicy(val lookAheadSeconds: Long = 7 * 86400L, val
     fun candidates(course: Course, assignments: List<Assignment>, calendar: List<CalendarEvent>, now: Long): List<AssignmentReminderItem> {
         if (course.hidden || course.classification in setOf("past", "hidden", "future")) return emptyList()
         return assignments.filter { it.accountId == course.accountId && it.courseId == course.id && it.id > 0 && it.cmid > 0 }.distinctBy { it.id }.mapNotNull { assignment ->
-            val overrides = calendar.filter { it.accountId == course.accountId && it.courseId == course.id && it.assignmentId == assignment.id && it.deadline && it.eventType == "due" }.map { it.start }.distinct()
+            val overrides = calendar.filter { !it.stale && it.accountId == course.accountId && it.courseId == course.id && it.assignmentId == assignment.id && it.deadline && it.eventType == "due" }.map { it.start }.distinct()
             // A close event is not a due-date override; conflicting due records are unresolved.
             if (overrides.size > 1) return@mapNotNull null
             val due = overrides.singleOrNull() ?: assignment.due

@@ -69,6 +69,11 @@ class ScheduleViewModel(private val repository: PortalRepository, accounts: Acco
         }
     }
     private var pendingCalendarExport: Pair<Long, CalendarExportPlan>? = null
+    fun retryCalendar(months: List<CalendarMonthSync>) {
+        viewModelScope.launch {
+            months.filter { it.failed }.distinctBy { it.year to it.month }.forEach { repository.calendar(it.year, it.month) }
+        }
+    }
     private fun validateCalendar(plan: CalendarExportPlan, session: Long = state.value.calendarSession) {
         check(session == state.value.calendarSession)
         check(plan.entries.isNotEmpty())
@@ -249,14 +254,15 @@ class ScheduleViewModel(private val repository: PortalRepository, accounts: Acco
                     showingWorkload = true
                 }
             },
-            revision?.let { { showingRevision = true } }
+            revision?.let { { showingRevision = true } },
+            onRetryCalendar = viewModel::retryCalendar
         )
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ScheduleContent(state: ScheduleState, onIntent: (ScheduleIntent) -> Unit = {}, onCourse: (Course) -> Unit = {}, onExport: (() -> Unit)? = null, onFreeTime: (() -> Unit)? = null, onShareImage: (() -> Unit)? = null, onWorkload: (() -> Unit)? = null, onRevision: (() -> Unit)? = null) {
+fun ScheduleContent(state: ScheduleState, onIntent: (ScheduleIntent) -> Unit = {}, onCourse: (Course) -> Unit = {}, onExport: (() -> Unit)? = null, onFreeTime: (() -> Unit)? = null, onShareImage: (() -> Unit)? = null, onWorkload: (() -> Unit)? = null, onRevision: (() -> Unit)? = null, onRetryCalendar: (List<CalendarMonthSync>) -> Unit = {}) {
     var selected by remember { mutableStateOf<ScheduleEntry?>(null) }
     var semesters by remember { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf("All events") }
@@ -279,6 +285,9 @@ fun ScheduleContent(state: ScheduleState, onIntent: (ScheduleIntent) -> Unit = {
         "Month" -> month.plus(1, DateTimeUnit.MONTH).minus(1, DateTimeUnit.DAY)
         "Week" -> week.plus(6, DateTimeUnit.DAY)
         else -> first
+    }
+    val visibleMonths = state.snapshot.calendarMonths.filter {
+        it.year == first.year && it.month == first.monthNumber || it.year == last.year && it.month == last.monthNumber
     }
     val all = remember(state.snapshot, first, last) { GetUnifiedScheduleUseCase()(state.snapshot, first, last) }
     val entries = all.filter {
@@ -370,7 +379,11 @@ fun ScheduleContent(state: ScheduleState, onIntent: (ScheduleIntent) -> Unit = {
                 }
             }
         }
-        if (entries.isEmpty()) item { EmptyState(stringResource(R.string.sched_empty_title), stringResource(R.string.sched_empty_body, modeLabel(mode))) }
+        if (visibleMonths.any { it.failed }) {
+            item { CalendarSyncNotice(visibleMonths) { onRetryCalendar(visibleMonths) } }
+        } else if (entries.isEmpty()) {
+            item { EmptyState(stringResource(R.string.sched_empty_title), stringResource(R.string.sched_empty_body, modeLabel(mode))) }
+        }
         entries.groupBy { dateText(it.start) }.forEach { (date, rows) ->
             item(key = "date:$date") { SectionHeading(friendlyDate(LocalDate.parse(date)), if (mode == "Week") stringResource(R.string.sched_week_count, rows.size) else null) }
             rows.forEach { entry -> item(key = entry.key) { ScheduleCard(entry) { selected = entry } } }

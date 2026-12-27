@@ -56,6 +56,7 @@ import vn.edu.uit.mobile.feature.auth.R
                     SectionHeading(stringResource(R.string.profile_connect_heading))
                     Text(stringResource(R.string.profile_connect_body))
                     Button(onClick = onManageAccounts, shape = TechnicalShapes.Field) { Text(stringResource(R.string.auth_sign_in)) }
+                    PrivacyPolicyEntry()
                 }
             }
         } else {

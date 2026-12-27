@@ -2,7 +2,7 @@
 <resources>
     <string name="accounts_language_section">NGÔN NGỮ</string>
     <string name="auth_connect_title">Kết nối UIT SSO</string>
-    <string name="auth_connect_body">Gom môn học Moodle và kết quả học tập UIT Portal vào một nơi.</string>
+    <string name="auth_connect_body">Điện thoại lưu phiên đăng nhập UIT và cập nhật môn học, hạn nộp, kết quả học tập trong nền.</string>
     <string name="auth_account_academic">Kết quả học tập</string>
     <string name="auth_account_graduate">Moodle cao học</string>
     <string name="auth_account_legacy">Moodle cũ</string>

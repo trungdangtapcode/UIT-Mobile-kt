@@ -182,6 +182,59 @@ Focused command, with JDK 21 and the local Android SDK configured:
   :app:testDebugUnitTest --tests '*AssignmentReminderNotificationTest' --tests '*AnnouncementNotificationTest'
 ```
 
+### Opening a reminder
+
+The immutable notification action delivers the deadlines route to the main
+activity. The grouped assignment reminder and general 24-hour or one-hour
+calendar alerts share this destination. Their pending intents remain distinct. A warm delivery closes Assistant, the public announcement reader and
+other full-screen tools, clears old return targets and resets the inbox to the
+deadline list. The overdue widget has its own filter. Rotation retains the
+selected destination after the original intent is consumed. This action opens
+the list without opening a course module, acknowledging a message or submitting
+anything.
+
+Calendar freshness is scoped by account and Vietnam-local month. Failed reads
+retain earlier events with a stale marker. Confirmed empty months replace old
+events and a moved event keeps its stable identity. Stale calendar events
+cannot generate a new reminder. Foreground sync also preserves course news for
+failed course or forum reads. The grouped eight-hour worker continues to use
+its own fresh checks.
+
+Run the activity tests locally with `./gradlew :app:testDebugUnitTest --tests '*WidgetNavigationTest'`.
+For an isolated Android device with notifications allowed, the following test
+posts a synthetic grouped reminder through Android's notification manager and
+invokes the posted content intent while Assistant is visible. It restores the
+language setting and cancels its own test notification. Use an account-free
+test installation so normal startup sync has no signed-in services to contact.
+
+```sh
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+adb install -r -g app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w -r -e class vn.edu.uit.mobile.ReminderNavigationDeviceTest vn.edu.uit.mobile.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Check that the result includes one executed test. A skipped test means the
+notification permission or channel needs attention. This is a routing check.
+Timing of the periodic worker and lock-screen rendering require separate tests.
+
+On 2026-12-27, an isolated API 33 x86_64 Google APIs emulator ran
+`ReminderNavigationDeviceTest.systemNotificationOpensDeadlineListOverAssistant`
+from 12:27:59 to 12:31:59 UTC. AndroidJUnitRunner reported one executed test,
+zero failures and zero ignored. The shell connection ended before printing
+the final result. The emulator process continued and its TestRunner log
+confirmed the result. The test observed the notification in
+`NotificationManager.activeNotifications`, sent its content intent and
+verified that the visible inbox replaced Assistant. This exercises the posted
+notification action programmatically. A manual swipe and tap in the system
+shade remains a separate device check.
+
+The emulator used software CPU and GPU rendering, a 360 dp logical width,
+disabled animations, a longer system watchdog timeout and fewer background
+Google services. It had no university account. The later consolidation of the
+same action for quiz deadlines was exercised by the Robolectric notification
+and activity tests. No latency or battery conclusions follow from this run.
+
 ### Actual owner-account follow-up
 
 On 2026-11-07 at 23:04 UTC, the owner-authorized test authenticated through UIT

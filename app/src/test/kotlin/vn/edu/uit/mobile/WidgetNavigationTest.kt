@@ -316,6 +316,23 @@ class WidgetNavigationTest {
         }
     }
 
+    @Test fun quizDeadlineFromGeneralSyncAlsoClosesChatAndUsesTheUpcomingList() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val action = requireNotNull(vn.edu.uit.mobile.data.deadlineNotificationAction(context))
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            compose.onNodeWithText("Ask UIT Assistant").performClick()
+            compose.onNodeWithTag("assistant-screen").assertIsDisplayed()
+            activity.newIntent(Intent(shadowOf(action).savedIntent))
+            compose.onNodeWithText("Deadlines & inbox").assertIsDisplayed()
+            compose.onNodeWithText("Upcoming (", substring = true).assertIsSelected()
+            compose.onNodeWithTag("assistant-screen").assertDoesNotExist()
+            assertNull(activity.get().intent.data)
+        } finally {
+            activity.pause().stop().destroy()
+        }
+    }
+
     @Test fun overdueWidgetOpensTheCorrectInboxFilter() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val activity = Robolectric.buildActivity(MainActivity::class.java, WidgetRoute("overdue").intent(context)).setup().visible()

@@ -43,7 +43,9 @@ data class OfficialAnnouncement(
     val saved: Boolean = false,
     val reminderAt: Long = 0,
     val reminderDelivered: Boolean = false,
-    val changed: Boolean = false
+    val changed: Boolean = false,
+    // null uses the ordinary cached revision. Empty means discovery preceded the first feed observation.
+    val revisionBeforeDiscovery: String? = null
 ) {
     val revision: String = announcementHash("$title\n$publishedDate\n$excerpt\n$bodyHtml")
     val unread: Boolean get() = readRevision != revision

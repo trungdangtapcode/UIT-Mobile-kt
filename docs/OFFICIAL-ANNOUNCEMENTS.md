@@ -35,6 +35,7 @@ used. See [production-client evidence](research/evidence/uit-announcements-publi
 | Youth | `/` | Main teasers and dated news rows. This homepage is a bounded collection, not a complete historical archive. |
 | Research office | `/thong-bao` | Drupal main taxonomy list. Pinned historical items can precede recent announcements. |
 | Information Systems faculty | `/category/thong-bao-hoc-vu/` | WordPress category article cards, excluding sidebar stories. `/page/N/` pagination. Only this faculty is covered initially. |
+| UIT website | [Public notices](https://www.uit.edu.vn/thong-tin-thong-bao) | Added with assistant discovery on 2026-12-27. The first two pages and article bodies were checked through the anonymous client. |
 
 The route is **`thong-bao`**, not the guessed `thong-bao-chung` Portal slug. A real
 scholarship application notice is tagged only as a general announcement. Therefore,
@@ -99,6 +100,16 @@ extraction consumer must retain the supporting statement and its applicability.
    delivery intact. Successful delivery acknowledges it without marking the article
    read. A crash between Android notification delivery and durable acknowledgement
    can repeat the same stable notification ID; exactly-once delivery is not claimed.
+
+### Assistant discovery and notifications
+
+Reading a candidate can populate the public article cache before a scheduled
+refresh. The cache preserves whether a feed has already listed that URL and
+the revision the feed last saw. The next regular sync still evaluates an
+unseen notice as new or an edited one as a correction. This works across an
+app restart, including when the assistant could extract no usable text from
+an image-only notice. Reading an excerpt never acknowledges a pending alert.
+An explicit read in the article reader still acknowledges the exact revision.
 
 Refresh has a bounded overlap, not an unlimited crawl. **Older articles** paginates
 explicitly per source and does not create new-news alerts. A long offline interval

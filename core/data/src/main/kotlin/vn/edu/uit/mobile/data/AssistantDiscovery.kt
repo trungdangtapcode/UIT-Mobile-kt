@@ -20,11 +20,20 @@ internal class AssistantDiscovery(
     private val progress: (AssistantProgress) -> Unit,
     private val now: () -> Long = { System.currentTimeMillis() / 1000 }
 ) {
+    private companion object {
+        const val MAX_OPERATIONS = 10
+        const val LAST_PAGE = 2
+        const val MAX_FEED_PAGES = 4
+    }
+
     private val intent = CampusVocabulary.query(question, previous).copy(currentYear = Instant.fromEpochSeconds(now()).toLocalDateTime(UitTimeZone).year)
     private val discovered = mutableMapOf<String, Candidate>()
     private val opened = linkedMapOf<String, AssistantEvidence>()
     private val pages = mutableMapOf<Pair<AnnouncementSource, Int>, AnnouncementPage>()
-    private val discussionPages = mutableMapOf<Pair<String, Int>, List<ForumHit>>()
+    private val discussionPages = mutableMapOf<Pair<String, Int>, AssistantForumPage>()
+    private val rejected = mutableSetOf<String>()
+    private var yearMismatch = false
+    private var noExcerpts = false
     private val attempted = linkedSetOf<String>()
     private var failure: DiscoveryStatus? = null
     private var results = 0
@@ -38,6 +47,7 @@ internal class AssistantDiscovery(
     }
 
     val evidence: List<AssistantEvidence> get() = opened.values.toList()
+    val matchCount: Int get() = results
 
     private sealed interface Candidate {
         val id: String
@@ -49,16 +59,23 @@ internal class AssistantDiscovery(
         }
     }
 
+    private fun moreAfter(page: Int) = pages.any { (key, batch) -> key.second == page && batch.more && (key.first to (page + 1)) !in pages } ||
+        discussionPages.any { (key, batch) -> key.second == page && batch.more && (key.first to (page + 1)) !in discussionPages }
+
     fun report(): AssistantDiscoveryReport {
+        val remainingPages = (0..LAST_PAGE).any(::moreAfter)
+        val incomplete = truncated || remainingPages || failure != null || opened.values.any { it.offline || it.abbreviated }
+        val noYearMatch = yearMismatch && opened.isEmpty() && (noExcerpts || results == 0 || rejected.isNotEmpty())
         val status = when {
             attempted.isEmpty() && scope.sources.none { enabled(it) } && !scope.discoverForum -> DiscoveryStatus.DISABLED
             failure != null && (results > 0 || opened.isNotEmpty()) -> DiscoveryStatus.INCOMPLETE
             failure != null -> requireNotNull(failure)
             results == 0 && scope.discoverForum && intent.terms.isEmpty() -> DiscoveryStatus.INCOMPLETE
-            results == 0 -> DiscoveryStatus.EMPTY
+            noYearMatch || noExcerpts && incomplete -> DiscoveryStatus.INCOMPLETE
+            results == 0 || noExcerpts -> DiscoveryStatus.EMPTY
             else -> DiscoveryStatus.FOUND
         }
-        return AssistantDiscoveryReport(status, now(), attempted.toList(), opened.size, truncated || failure != null || opened.values.any { it.offline || it.abbreviated })
+        return AssistantDiscoveryReport(status, now(), attempted.toList(), opened.size, incomplete || noYearMatch, yearMismatch = noYearMatch)
     }
 
     private fun enabled(source: AnnouncementSource) = source in scope.sources && repository.state.value.sources.getValue(source).enabled
@@ -66,7 +83,7 @@ internal class AssistantDiscovery(
     private suspend fun <T> request(source: String, block: suspend () -> T): T? {
         currentCoroutineContext().ensureActive()
         guard()
-        if (requests >= 10) {
+        if (requests >= MAX_OPERATIONS) {
             truncated = true
             return null
         }
@@ -91,25 +108,33 @@ internal class AssistantDiscovery(
     }
 
     suspend fun search(query: String, source: String, year: Int?, page: Int): List<CampusDocument> {
-        require(query.length <= 200 && page in 0..2 && (year == null || year in 1990..2100))
+        require(query.length <= 200 && page in 0..LAST_PAGE && (year == null || year in 1990..2100))
         val feeds = scope.sources.filter { source == "all" || it.name == source }.filter(::enabled)
         val includeForum = scope.discoverForum && source in setOf("all", "forum")
         require(source == "all" || includeForum || scope.sources.any { it.name == source })
         val cached = repository.state.value.items.filter { it.source in feeds }
-        val local = cached.associateBy { it.url }.toMutableMap()
+        val local = if (page == 0) cached.associateBy { it.url }.toMutableMap() else mutableMapOf()
         val rankQuery = intent.copy(text = (intent.text + " " + announcementText(query)).trim().take(320), academicYear = intent.academicYear ?: year)
         val hits = mutableListOf<CampusDocument>()
+        val candidates = mutableMapOf<String, Candidate>()
         progress(AssistantProgress("search_uit"))
         for (group in feeds) {
             val state = repository.state.value.sources.getValue(group)
             val stale = state.failed || state.checkedAt == 0L || now() - state.checkedAt > 6 * 3600L
-            val localMatch = intent.terms.isNotEmpty() && cached.any { it.source == group && it.bodyHtml.isNotBlank() && intent.terms.all { term -> announcementText(term.publicPhrase) in announcementText(it.title) } }
+            val localMatch = intent.terms.isNotEmpty() &&
+                cached.any { item ->
+                    item.source == group &&
+                        item.bodyHtml.isNotBlank() &&
+                        intent.terms.all { term -> announcementText(term.publicPhrase) in announcementText(item.title) } &&
+                        CampusRanking.supportsYear(rankQuery.academicYear, item.title, listOf(item.bodyHtml)) &&
+                        CampusRanking.relevantPeriod(rankQuery, item.publishedDate)
+                }
             if (page == 0 && !stale && localMatch) {
                 attempted += group.label
                 continue
             }
             if (page > 0 && pages[group to (page - 1)]?.more != true) continue
-            if (pages.size >= 4 && (group to page) !in pages) {
+            if (pages.size >= MAX_FEED_PAGES && (group to page) !in pages) {
                 truncated = true
                 continue
             }
@@ -118,7 +143,6 @@ internal class AssistantDiscovery(
                 repository.discover(group, page, if (group == AnnouncementSource.CTSV) intent.terms else emptyList())
             }?.also { pages[group to page] = it } ?: continue
             require(enabled(group))
-            truncated = truncated || batch.more
             for (item in batch.items) {
                 if (item.source != group || AnnouncementUrls.article(item.url, group) != item.url) continue
                 val previous = local[item.url]
@@ -128,32 +152,40 @@ internal class AssistantDiscovery(
         val documents = AssistantEvidenceTools.publicDocuments(local.values)
         for (doc in documents) {
             val entry = Candidate.Article(local.getValue(doc.id))
-            discovered[entry.id] = entry
+            candidates[entry.id] = entry
             hits += doc.copy(id = entry.id)
         }
         if (includeForum) {
             if (intent.terms.isEmpty()) truncated = true
             for (term in intent.terms) {
+                if (page > 0 && discussionPages[term.publicPhrase to (page - 1)]?.more != true) continue
                 val key = term.publicPhrase to page
                 val found = discussionPages[key] ?: request("UIT Forum") { forum.search(term, page + 1) }
                     ?.also { discussionPages[key] = it } ?: continue
-                for (hit in found.distinctBy { it.topic.id }) {
+                for (hit in found.hits.distinctBy { it.topic.id }) {
                     val candidate = Candidate.Topic(hit.topic.id)
-                    discovered[candidate.id] = candidate
+                    candidates[candidate.id] = candidate
                     hits += CampusDocument(candidate.id, hit.topic.title, hit.excerpt.take(350), hit.topic.lastPosted.take(10))
                 }
-                if (found.size >= 50) truncated = true
             }
         }
         currentCoroutineContext().ensureActive()
         guard()
-        val ranked = CampusRanking.rank(rankQuery, hits)
+        val ranked = CampusRanking.rank(rankQuery, hits).filter { hit ->
+            val allowed = CampusRanking.compatibleTitle(rankQuery.academicYear, hit.title)
+            if (!allowed) yearMismatch = true
+            allowed
+        }
         if (ranked.size > 10) truncated = true
-        results += ranked.size
-        return ranked.take(10)
+        val visible = ranked.take(10)
+        // Do not grant a read handle for a candidate outside the returned page or year.
+        visible.forEach { discovered[it.id] = candidates.getValue(it.id) }
+        results += visible.size
+        return visible
     }
 
-    private suspend fun readCandidate(candidate: Candidate): Pair<AssistantEvidence, List<String>>? {
+    private suspend fun readCandidate(candidate: Candidate, linked: Boolean = false): Pair<AssistantEvidence, List<String>>? {
+        if (candidate.id in rejected) return null
         opened[candidate.id]?.let { return it to emptyList() }
         if (opened.size >= AssistantRules.ANNOUNCEMENTS || remaining < 8) {
             truncated = true
@@ -186,6 +218,11 @@ internal class AssistantDiscovery(
                 first.copy(abbreviated = first.abbreviated || window.coverage.moreAfter) to window.relatedLinks
             }
         }
+        if (!CampusRanking.supportsYear(intent.academicYear, result.first.title, result.first.paragraphs, result.first.publishedDate.takeIf { linked })) {
+            rejected += candidate.id
+            yearMismatch = true
+            return null
+        }
         remaining -= result.first.paragraphs.sumOf { it.length }
         opened[candidate.id] = result.first
         return result
@@ -205,7 +242,7 @@ internal class AssistantDiscovery(
         val target = requireNotNull(discovered[id])
         val (first, links) = readCandidate(target) ?: return emptyList()
         val linked = links.mapNotNull(::related).distinctBy { it.id }.filter { it.id != id }.take(2)
-        val additional = linked.mapNotNull { readCandidate(it)?.first }
+        val additional = linked.mapNotNull { readCandidate(it, linked = true)?.first }
         guard()
         return listOf(first) + additional
     }
@@ -216,7 +253,33 @@ internal class AssistantDiscovery(
         return evidence.filter { CampusRanking.relevantPeriod(intent, it.publishedDate, current) }
     }
 
-    fun excerpts(): List<AssistantFact> {
+    /** Follow only advertised pages. Repeated results must not spend the read budget twice. */
+    suspend fun searchExcerpts(): List<AssistantFact> {
+        val seen = mutableSetOf<String>()
+        var facts: List<AssistantFact> = emptyList()
+        for (page in 0..LAST_PAGE) {
+            if (page > 0 && (!moreAfter(page - 1) || requests >= MAX_OPERATIONS)) break
+            val hits = search("", "all", null, page)
+            val fresh = hits.filterNot { it.id in seen }
+            if (fresh.size > 3) truncated = true
+            for (hit in fresh.take(3)) {
+                if (requests >= MAX_OPERATIONS || opened.size >= AssistantRules.ANNOUNCEMENTS) {
+                    truncated = true
+                    break
+                }
+                seen += hit.id
+                read(hit.id)
+                facts = excerpts()
+                if (relevantEvidence().size >= 2 && facts.any { it.kind == AssistantFactKind.FACT }) break
+            }
+            if (facts.any { it.kind == AssistantFactKind.FACT }) break
+        }
+        if (facts.isEmpty()) facts = excerpts()
+        noExcerpts = facts.none { it.kind == AssistantFactKind.FACT }
+        return facts
+    }
+
+    private fun excerpts(): List<AssistantFact> {
         val current = relevantEvidence()
         if (current.size < evidence.size) truncated = true
         return CampusExcerpts.select(intent, current)
@@ -272,4 +335,5 @@ internal fun discoveryReportJson(report: AssistantDiscoveryReport) = buildJsonOb
     put("documents", report.documents)
     put("partial", report.partial)
     put("vocabulary", report.vocabularyVersion)
+    if (report.yearMismatch) put("yearMismatch", true)
 }

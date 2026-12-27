@@ -23,4 +23,6 @@
     <string name="as_saved_excerpt">Trích đoạn đã lưu · chưa cập nhật được</string>
     <string name="as_excerpt_caution">Xem ngày đăng và đối tượng áp dụng trong thông báo gốc.</string>
     <string name="as_without_ai">Tìm trích đoạn không dùng AI</string>
+    <string name="as_other_year">Chưa tìm thấy thông tin xác nhận đúng năm học bạn hỏi. Hãy kiểm tra năm học hoặc thử nguồn khác.</string>
+    <string name="as_private_history">Lượt trò chuyện cũ có thể chứa thông tin cá nhân. Nội dung được ẩn trong chat công khai và không được gửi tới AI.</string>
 </resources>

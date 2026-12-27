@@ -18,10 +18,11 @@ class AnonymousAssistantForumSource(private val transport: ForumTransport = Anon
             throw e
         }
     }
-    override suspend fun search(term: CampusTerm, page: Int): List<ForumHit> = withContext(Dispatchers.IO) {
+    override suspend fun search(term: CampusTerm, page: Int): AssistantForumPage = withContext(Dispatchers.IO) {
         require(term in CampusVocabulary.terms && page in 1..3)
         val request = ForumRequest.Search(term.publicPhrase, page)
-        ForumParser.parse(request, load(request)).hits
+        val result = ForumParser.parse(request, load(request))
+        AssistantForumPage(result.hits, result.more)
     }
 
     override suspend fun read(scope: AssistantForumScope): AssistantForumRead = withContext(Dispatchers.IO) {

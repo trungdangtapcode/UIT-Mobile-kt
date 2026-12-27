@@ -30,9 +30,10 @@ data class AssistantForumCoverage(
     val abbreviated: Boolean
 )
 data class AssistantForumRead(val evidence: List<AssistantEvidence>, val coverage: AssistantForumCoverage, val relatedLinks: List<String> = emptyList())
+data class AssistantForumPage(val hits: List<ForumHit>, val more: Boolean)
 fun interface AssistantForumSource {
     suspend fun read(scope: AssistantForumScope): AssistantForumRead
-    suspend fun search(term: CampusTerm, page: Int): List<ForumHit> = error("Forum discovery unavailable")
+    suspend fun search(term: CampusTerm, page: Int): AssistantForumPage = error("Forum discovery unavailable")
 }
 enum class AssistantForumFreshness { CURRENT, CHANGED, UNAVAILABLE }
 data class AssistantForumCheck(val at: Long, val freshness: AssistantForumFreshness, val coverage: AssistantForumCoverage? = null)
@@ -64,7 +65,8 @@ data class AssistantDiscoveryReport(
     val sources: List<String>,
     val documents: Int,
     val partial: Boolean,
-    val vocabularyVersion: Int = CampusVocabulary.VERSION
+    val vocabularyVersion: Int = CampusVocabulary.VERSION,
+    val yearMismatch: Boolean = false
 )
 data class AssistantTurn(
     val id: String,

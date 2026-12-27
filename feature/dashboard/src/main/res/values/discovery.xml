@@ -23,4 +23,6 @@
     <string name="as_saved_excerpt">Saved excerpt · refresh unavailable</string>
     <string name="as_excerpt_caution">Check the publication date and audience in the original notice.</string>
     <string name="as_without_ai">Find excerpts without AI</string>
+    <string name="as_other_year">The available sources could not confirm the requested academic year. Check the year or try another source.</string>
+    <string name="as_private_history">This earlier exchange may contain personal information. Its contents are hidden in public chat and excluded from AI requests.</string>
 </resources>

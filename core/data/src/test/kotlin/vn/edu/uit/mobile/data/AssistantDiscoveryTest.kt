@@ -166,7 +166,7 @@ class AssistantDiscoveryTest {
             error("Model should not be requested")
         }, guest)
         val workspace = repo.create("Public", scope)
-        for (prompt in listOf("My GPA", "My deadlines this week", "My student ID is 00000000", "Pay my tuition for me")) {
+        for (prompt in listOf("My GPA", "My deadlines this week", "My student ID is 00000000", "Pay my tuition for me", "GPA mình 8.2 có đủ điều kiện nhận học bổng không?", "GPA 8,2 co du dieu kien hoc bong khong?", "I have a GPA of 8.2. Scholarship eligibility?")) {
             assertTrue(runCatching { repo.ask(workspace, prompt, "English") }.isFailure)
             assertTrue(runCatching { repo.search(workspace, prompt, "English") }.isFailure)
         }
@@ -174,6 +174,30 @@ class AssistantDiscoveryTest {
         assertTrue(AssistantCodec.decode(requireNotNull(saved.read("library"))).workspaces.single().turns.isEmpty())
         assertTrue(forumCalls.isEmpty())
         assertTrue(published.isEmpty())
+    }
+
+    @Test fun olderMixedQuestionAndAnswerAreNeverReplayedToANewProviderCall() = runTest {
+        val memory = AssistantMemory()
+        val legacy = AssistantTurn(
+            "private",
+            "GPA mình 8.2 có đủ điều kiện nhận học bổng không?",
+            1,
+            AssistantTurnStatus.COMPLETE,
+            facts = listOf(AssistantFact(AssistantFactKind.UNKNOWN, "Earlier private answer")),
+            model = "test"
+        )
+        val old = AssistantWorkspace("legacy", "Public", scope, 1, listOf(legacy))
+        memory.write("library", AssistantCodec.encode(AssistantLibrary(listOf(old))))
+        var sent = ""
+        val model = AssistantModel {
+            sent = it.toString()
+            assistantAnswer("""[{"kind":"UNKNOWN","text":"No evidence","references":[]}]""")
+        }
+        val chat = LocalAssistantRepository(memory, repository, { model }, guest)
+        chat.ask("legacy", "Library policy", "English")
+        assertTrue("Library policy" in sent)
+        assertFalse("8.2" in sent || "Earlier private answer" in sent)
+        assertEquals(2, chat.library.value.workspaces.single().turns.size)
     }
 
     @Test fun disablingTheSelectedFeedCancelsAnInFlightModelBeforeItCanPublish() = runTest {
@@ -239,6 +263,75 @@ class AssistantDiscoveryTest {
         assertEquals(2026, trace.academicYear)
         assertEquals(2024, CampusVocabulary.query("Vậy năm 2024–2025 thì sao?", trace.text).academicYear)
         assertNull(CampusVocabulary.query("Còn khám sức khỏe thì sao?", trace.text).academicYear)
+    }
+
+    @Test fun searchWithoutAModelFollowsTheFeedUntilItFindsTheRequestedPeriod() = runTest {
+        val pages = mutableListOf<Int>()
+        val reads = mutableListOf<String>()
+        val old = notice.copy(title = "Gift collection 2024-2025", publishedDate = "2024-10-01")
+        val current = notice.copy(title = "Gift collection 2026-2027", url = notice.url + "-current")
+        val archive = object : AnnouncementRemote {
+            override suspend fun list(source: AnnouncementSource, page: Int): AnnouncementPage {
+                pages += page
+                return AnnouncementPage(listOf(if (page == 0) old else current), true)
+            }
+            override suspend fun article(item: OfficialAnnouncement): OfficialAnnouncement {
+                reads += item.url
+                return item.copy(bodyHtml = "<p>Collection dates 10/11/2026 to 14/11/2026</p>")
+            }
+            override suspend fun image(url: String): ByteArray = error("No image access")
+        }
+        val chat = LocalAssistantRepository(AssistantMemory(), LocalAnnouncementRepository(archive, AssistantMemory()), { error("No provider") })
+        val id = chat.create("Campus", scope.copy(discoverForum = false))
+        chat.search(id, "When is gift collection 2026-2027?", "English")
+        val answer = chat.library.value.workspaces.single().turns.single()
+        assertEquals(listOf(0, 1), pages)
+        assertEquals(listOf(current.url), reads)
+        assertEquals(current.title, answer.evidence.single().title)
+        assertFalse(requireNotNull(answer.discovery).yearMismatch)
+        assertTrue(answer.facts.any { "10/11/2026" in it.text })
+    }
+
+    @Test fun anOldBodyBehindAGenericTitleCannotSupportAnExplicitSchoolYear() = runTest {
+        val archive = object : AnnouncementRemote {
+            override suspend fun list(source: AnnouncementSource, page: Int) = AnnouncementPage(listOf(notice.copy(title = "Gift collection")), false)
+            override suspend fun article(item: OfficialAnnouncement) = item.copy(bodyHtml = "<p>Gift collection in 2024–2025. Dates 01/11/2024 to 05/11/2024</p>")
+            override suspend fun image(url: String): ByteArray = error("No image access")
+        }
+        val memory = AssistantMemory()
+        val notices = LocalAnnouncementRepository(archive, AssistantMemory())
+        val chat = LocalAssistantRepository(memory, notices, { error("No provider") })
+        val id = chat.create("Campus", scope.copy(discoverForum = false))
+        chat.search(id, "When is gift collection 2026-2027?", "English")
+        val restored = AssistantCodec.decode(requireNotNull(memory.read("library")))
+        val turn = restored.workspaces.single().turns.single()
+        assertTrue(turn.evidence.isEmpty())
+        assertTrue(turn.facts.all { it.kind == AssistantFactKind.UNKNOWN })
+        assertTrue(requireNotNull(turn.discovery).yearMismatch)
+        assertEquals(DiscoveryStatus.INCOMPLETE, turn.discovery?.status)
+        val reader = AssistantDiscovery(notices, guest, scope.copy(discoverForum = false), "Gift 2026-2027", "", {}, {})
+        val match = reader.search("", "all", null, 0).single()
+        assertTrue(reader.read(match.id).isEmpty())
+        assertTrue(reader.evidence.isEmpty())
+    }
+
+    @Test fun boundedArchiveSearchDoesNotClaimAnExhaustiveMiss() = runTest {
+        val pages = mutableListOf<Int>()
+        val source = object : AnnouncementRemote {
+            override suspend fun list(source: AnnouncementSource, page: Int): AnnouncementPage {
+                pages += page
+                return AnnouncementPage(listOf(notice), true)
+            }
+            override suspend fun article(item: OfficialAnnouncement): OfficialAnnouncement = error("Irrelevant article")
+            override suspend fun image(url: String): ByteArray = error("Unexpected image")
+        }
+        val chat = LocalAssistantRepository(AssistantMemory(), LocalAnnouncementRepository(source, AssistantMemory()), { error("No AI") })
+        val id = chat.create("General", scope.copy(discoverForum = false))
+        chat.search(id, "Registration", "English")
+        val answer = chat.library.value.workspaces.single().turns.single()
+        assertEquals(listOf(0, 1, 2), pages)
+        assertEquals(DiscoveryStatus.INCOMPLETE, answer.discovery?.status)
+        assertTrue(requireNotNull(answer.discovery).partial)
     }
 
     @Test fun frozenCorpusRecognizesAliasesBodiesAndAcademicYear() {

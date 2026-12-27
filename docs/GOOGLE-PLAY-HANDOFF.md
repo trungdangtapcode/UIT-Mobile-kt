@@ -1,6 +1,8 @@
 # Google Play release handoff
 
-Audit date: 2026-12-10. Scope: the first public Android release of UIT Mobile.
+This guide covers the first public Android release of UIT Mobile. The initial
+audit took place on 2026-12-10. See the [current release checklist](#current-release-checklist)
+for the status as of 2026-12-28.
 Start release work on a dedicated branch from an agreed commit and record that
 commit in the release notes. Build on the Linux VPS and use Play Console in a
 browser for the upload.
@@ -13,7 +15,7 @@ browser for the upload.
 | Package and version | Production defaults to `vn.edu.uit.mobile`, version `0.1.6`, code `7`. A Gradle property switches to `vn.edu.uit.mobile.preview` for side-loading. | Confirm the permanent application ID and next version code with the owner before the first upload. |
 | Signing and binary | The audit found debug APKs and the seminar preview APK. The inspected build has no release signing configuration and no Play-ready bundle was found. Native libraries in both examined APKs had 16 KB ELF load-segment alignment. The debug APK passed the 16 KB ZIP alignment check. | Build a signed release AAB and recheck its packaging and device APKs. |
 | Identity and access | The launcher uses the official UIT emblem. Student features use existing UIT accounts. | Confirm permission for branding and service integration. Give Play reviewers a repeatable route through restricted features. |
-| App content | A local privacy draft exists. No public policy URL was identified in the audited repo. The code contains optional AI, Forum and health/insurance features. | Freeze the Play variant's scope, audit its data flows and complete declarations for that exact artifact. |
+| App content | The initial audit predates the public policy. See [the published policy](#4-complete-privacy-and-store-declarations). The code contains optional AI, Forum and health/insurance features. | Freeze the Play variant's scope, audit its data flows and complete declarations for that exact artifact. |
 | Play Console | The owner reports having a developer account. | The owner must confirm account type, verification, app entry, signing state and Production access. |
 
 Sources: [App build configuration](../app/build.gradle.kts) ·
@@ -103,11 +105,22 @@ Sources: [Android 16 behavior changes](https://developer.android.com/about/versi
 
 ## 3. Prepare reviewer access
 
-- Obtain a dedicated UIT-approved demo account with representative records, or
-  implement a clearly labeled demo path with synthetic data. A demo path must
-  expose enough of each restricted feature to review the behavior. If testing an
-  actual third-party integration requires dedicated access, arrange it with the
-  provider and explain the difference in the reviewer instructions.
+The app connects directly to UIT. The preferred review identity is a
+UIT-approved test student with representative, non-personal records in a
+test course and Portal. Ask UIT to limit that identity to test data and
+isolate submissions, posts, messages and other writes from live users. If a
+service has separate authentication, arrange access with that service as
+well. A Moodle login alone does not establish access to Portal, Forum or UMA.
+
+If UIT cannot supply a test identity, a possible alternative is an explicit
+offline demo available from the normal signed-out screen. A client-only
+implementation can use a separate local repository with clearly marked
+sample records and no university or provider credentials. Keep it isolated
+from real sessions, sync, notifications, posting and AI calls. Do not build
+a hidden credential, a special reviewer login or a way around UIT SSO. This
+alternative has not been implemented. Confirm the review path covers the
+submitted features and arrange separate access for any live integrations
+that still need review.
 - Write **App access** instructions in English with an exact path from first
   launch to each restricted feature. Access must be reusable and work from the
   reviewer's location. Test the instructions on a clean install. Cover any
@@ -125,12 +138,39 @@ Source: [Google Play reviewer access requirements](https://support.google.com/go
 
 ## 4. Complete privacy and store declarations
 
-- Publish a public, non-editable privacy page accessible without login. Link it
-  inside the app and in Play Console. Include the developer or app identity,
-  privacy contact, data accessed, recipients, security, retention and deletion.
-  Describe how to disconnect UIT sessions and delete locally stored data. Check
-  whether the submitted build allows creating an account and apply Play's account
-  deletion requirements if it does.
+Use [the public Privacy Policy](https://trungdangtapcode.github.io/uit-mobile/privacy/)
+in Play Console. A [Vietnamese translation](https://trungdangtapcode.github.io/uit-mobile/privacy/vi/)
+is also available. Both pages work without sign-in, scripts or third-party
+resources. GitHub Pages [logs the visitor's IP address for security](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection).
+The Android reader works offline in **Profile → Privacy policy** when signed
+out and in **Profile → Settings → Privacy policy** after linking an account.
+
+The [English](../feature/auth/src/main/res/values/privacy.xml) and
+[Vietnamese](../feature/auth/src/main/res/values-vi/privacy.xml) Android
+resources supply the policy text. When data handling changes, update both
+translations, version and effective date. Run the following locally.
+
+```sh
+python3 scripts/render-privacy-policy.py
+python3 scripts/render-privacy-policy.py --check
+./gradlew :app:testDebugUnitTest --tests '*PrivacyPolicyDesignTest' --tests '*WidgetNavigationTest.privacy*'
+```
+
+Review the [generated Markdown](PRIVACY-AND-TERMS.md). Deploy only
+`uit-mobile/privacy/index.html` and `uit-mobile/privacy/vi/index.html`
+from `build/play-site/` at the same paths in the existing
+[Pages repository](https://github.com/trungdangtapcode/trungdangtapcode.github.io). Check both
+deployed URLs without cookies and verify the contact link before submitting.
+The release app must contain the corresponding policy version. Reading a
+notice does not grant consent or accept the [proposed terms](TERMS-OF-USE.md).
+For processing that requires consent, disclose the specific purpose, data
+and recipients before processing and provide a real choice to decline.
+Review applicable obligations under [Vietnam's personal data protection law](https://vanban.chinhphu.vn/?docid=214590&pageid=27160)
+and [implementing decree](https://vanban.chinhphu.vn/?docid=216387&pageid=27160).
+
+- Check whether the submitted build allows creating a new account and apply
+  Play's account deletion requirements if it does. Removing linked services
+  deletes local account data and leaves the university account intact.
 - Create a data inventory from the release build. For every flow, record the
   data type, purpose, destination, whether it leaves the device, whether it is
   optional and how long it is retained. Check UIT SSO, Moodle, Portal, reminders,
@@ -182,7 +222,7 @@ Sources: [Prepare an app for review](https://support.google.com/googleplay/andro
 Sources: [Set up testing tracks](https://support.google.com/googleplay/android-developer/answer/9845334) ·
 [Prepare and roll out a release](https://support.google.com/googleplay/android-developer/answer/9859348).
 
-## Current status & remaining TODOs (2026-12-10)
+## Current release checklist
 
 Done on VPS:
 - Installed Android SDK Platform 36 and Build-Tools 36.0.0 in `/tmp/uit-android-sdk`, plus Temurin JDK 21 via `mise`.
@@ -193,4 +233,6 @@ Remaining TODOs when ready to release:
 - [ ] **Release branch** — Choose a reviewed commit from `main` and record its SHA for the release.
 - [ ] **Signing:** Provide or generate the upload keystore and create local `keystore.properties` (ignored by Git), then rebuild and verify signed `app-release.aab` + `bundletool validate`.
 - [ ] **Version & ID:** Confirm `applicationId` (`vn.edu.uit.mobile`) and `versionCode` (`7` or bump if needed) before uploading to Play Console.
-- [ ] **Policy & Console:** Publish the public privacy policy URL (accessible without login), prepare reviewer demo access instructions, and complete Play Console declarations + upload to Internal/Closed testing.
+- [x] Publish the English and Vietnamese privacy pages and bundle both translations in the Android reader.
+- [ ] Enter the public URL in the Play Console privacy field and verify it from the listing and the selected build.
+- [ ] Verify reusable reviewer access and complete declarations before wider distribution. Check the selected testing track and account requirements.

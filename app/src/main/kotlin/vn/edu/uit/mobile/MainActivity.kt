@@ -267,12 +267,17 @@ private fun UitShell(
     var showAccounts by rememberSaveable { mutableStateOf(false) }
     var showProfile by rememberSaveable { mutableStateOf(false) }
     var profileAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    fun dismissAssistantAndAnnouncements() {
+        returnToAssistant = false
+        showAssistant = false
+        assistantSeed = null
+        assistant.stop()
+        showAnnouncements = false
+        announcementTarget = null
+    }
     fun openProfile(account: vn.edu.uit.mobile.model.Account? = null) {
         val navigate = {
-            returnToAssistant = false
-            showAssistant = false
-            assistant.stop()
-            showAnnouncements = false
+            dismissAssistantAndAnnouncements()
             showBookmarks = false
             returnToBookmarks = false
             returnToSearch = false
@@ -303,14 +308,9 @@ private fun UitShell(
         showSearch = false
         closeProfile()
         showAccounts = false
+        if (route.destination != "profile") dismissAssistantAndAnnouncements()
         when (route.destination) {
             "schedule" -> {
-                returnToAssistant = false
-                showAssistant = false
-                assistantSeed = null
-                assistant.stop()
-                showAnnouncements = false
-                announcementTarget = null
                 selected = 1
                 schedule.onIntent(ScheduleIntent.FocusDate(route.date?.let(kotlinx.datetime.LocalDate::parse) ?: today()))
             }
@@ -329,10 +329,7 @@ private fun UitShell(
     WorkspaceFrame(
         selected, { destination ->
             val navigate = {
-                returnToAssistant = false
-                showAssistant = false
-                assistant.stop()
-                showAnnouncements = false
+                dismissAssistantAndAnnouncements()
                 forum.close()
                 selected = destination
                 showBookmarks = false
@@ -349,10 +346,7 @@ private fun UitShell(
         errorMessage = sync.error?.text(),
         onSearch = {
             val navigate = {
-                returnToAssistant = false
-                showAssistant = false
-                assistant.stop()
-                showAnnouncements = false
+                dismissAssistantAndAnnouncements()
                 showBookmarks = false
                 returnToBookmarks = false
                 returnToSearch = false

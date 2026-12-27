@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
@@ -166,7 +167,8 @@ class InboxViewModel(private val repository: PortalRepository) : BaseMviViewMode
                         val groups = mapOf("Upcoming" to state.events.filter { it.needsAction && it.start >= now }, "Submitted" to state.events.filter { it.submitted == true }, "Overdue" to state.events.filter { it.needsAction && it.start < now })
                         val events = groups[filter].orEmpty()
                         val missing = state.calendarMonths.upcomingFailures(today())
-                        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                        val list = rememberSaveable(state.deadlineFocus, saver = LazyListState.Saver) { LazyListState() }
+                        LazyColumn(state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
                             item {
                                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { groups.forEach { (label, values) -> FilterChip(shape = TechnicalShapes.Control, selected = label == filter, onClick = { filter = label }, label = { Text(stringResource(R.string.inbox_group_count, inboxGroupLabel(label), values.size)) }) } }
                                 Spacer(Modifier.height(12.dp))

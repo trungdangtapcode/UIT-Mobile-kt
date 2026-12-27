@@ -68,6 +68,9 @@ class AssistantDiscoveryTest {
         val turn = AssistantTurn("t", "Question", 10, AssistantTurnStatus.COMPLETE, listOf(fact), read, discovery = search.report())
         val stored = AssistantLibrary(listOf(AssistantWorkspace("w", "Campus", scope, 1, listOf(turn))))
         assertEquals(stored, AssistantCodec.decode(AssistantCodec.encode(stored)))
+        val older = AssistantCodec.encode(stored).replace("\"vocabulary\":2", "\"vocabulary\":1")
+        assertEquals(1, AssistantCodec.decode(older).workspaces.single().turns.single().discovery?.vocabularyVersion)
+        assertEquals(older, AssistantCodec.encode(AssistantCodec.decode(older)))
         val narrowed = AssistantCodec.encode(stored).replace("\"discoverForum\":true", "\"discoverForum\":false")
         assertTrue(runCatching { AssistantCodec.decode(narrowed) }.isFailure)
     }
@@ -226,6 +229,16 @@ class AssistantDiscoveryTest {
         assertFalse(CampusRanking.relevantPeriod(question, "2013-07-12"))
         assertTrue(CampusRanking.relevantPeriod(question, "2026-11-05"))
         assertTrue(CampusRanking.relevantPeriod(question.copy(academicYear = 2013), "2013-07-12"))
+    }
+
+    @Test fun relatedQuestionsRetainTheAcademicYearAndChangingTopicsStartsFresh() {
+        val question = CampusVocabulary.query("Nhận quà năm học 2026–2027 ở đâu?")
+        val followUp = CampusVocabulary.query("Vậy tôi cần mang gì để nhận quà đợt đó?", question.text)
+        val trace = CampusVocabulary.query("Nguồn nào nói vậy?", followUp.text)
+        assertEquals(question.terms, trace.terms)
+        assertEquals(2026, trace.academicYear)
+        assertEquals(2024, CampusVocabulary.query("Vậy năm 2024–2025 thì sao?", trace.text).academicYear)
+        assertNull(CampusVocabulary.query("Còn khám sức khỏe thì sao?", trace.text).academicYear)
     }
 
     @Test fun frozenCorpusRecognizesAliasesBodiesAndAcademicYear() {

@@ -81,6 +81,7 @@ dependencies {
     androidTestImplementation(testFixtures(project(":core:domain")))
     androidTestImplementation(libs.android.test.runner)
     androidTestImplementation(libs.android.test.junit)
+    androidTestImplementation(libs.android.test.uiautomator)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test)
     testImplementation(project(":core:network:daa"))

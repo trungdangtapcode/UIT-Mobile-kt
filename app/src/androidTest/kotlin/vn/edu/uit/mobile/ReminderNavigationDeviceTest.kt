@@ -1,10 +1,16 @@
 package vn.edu.uit.mobile
 
+import android.accessibilityservice.AccessibilityService
 import android.app.NotificationManager
+import android.os.Build
+import android.util.Log
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import org.junit.*
 import org.junit.runner.RunWith
 import vn.edu.uit.mobile.data.AssignmentReminderNotifier
@@ -36,6 +42,26 @@ class ReminderNavigationDeviceTest {
         }
     }
 
+    // Opt in on an unlocked, account-free test device. Never fall back silently
+    // to sending a PendingIntent when the shade interaction was requested.
+    private fun activateThroughShade() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val device = UiDevice.getInstance(instrumentation)
+        Assert.assertTrue(device.openNotification())
+        var clicked = false
+        try {
+            val label = By.pkg("com.android.systemui").textStartsWith("SE114 · Navigation test · ")
+            val reminder = device.wait(Until.findObjects(label), 120_000).orEmpty().singleOrNull()
+            checkNotNull(reminder) { "Expected one visible test notification in Android System UI" }.click()
+            clicked = true
+            Log.i("UitDeviceCheck", "Tapped the test reminder through Android System UI")
+        } finally {
+            if (!clicked && Build.VERSION.SDK_INT >= 31) {
+                instrumentation.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            }
+        }
+    }
+
     @Test fun systemNotificationOpensDeadlineListOverAssistant() {
         val context = compose.activity.applicationContext
         val notifier = AssignmentReminderNotifier(context)
@@ -52,10 +78,17 @@ class ReminderNavigationDeviceTest {
             compose.onNodeWithTag("assistant-screen").assertIsDisplayed()
             Assert.assertTrue(notifier.post(account, listOf(AssignmentReminderItem(course, task, task.due)), now))
             compose.waitUntil(30_000) { reminder() != null }
-            requireNotNull(reminder()).notification.contentIntent.send()
-            compose.waitUntil(60_000) { compose.onAllNodesWithText("Deadlines & inbox").fetchSemanticsNodes().isNotEmpty() }
+            val throughShade = InstrumentationRegistry.getArguments().getString("useNotificationShade") == "true"
+            if (throughShade) {
+                activateThroughShade()
+            } else {
+                requireNotNull(reminder()).notification.contentIntent.send()
+            }
+            compose.waitUntil(120_000) { compose.onAllNodesWithText("Deadlines & inbox").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Deadlines & inbox").assertIsDisplayed()
+            compose.onNodeWithText("Upcoming (", substring = true).assertIsSelected()
             compose.onNodeWithTag("assistant-screen").assertDoesNotExist()
+            if (throughShade) compose.waitUntil(30_000) { reminder() == null }
         } finally {
             notifier.cancel(account.id)
         }

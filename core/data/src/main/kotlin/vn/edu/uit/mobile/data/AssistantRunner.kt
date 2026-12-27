@@ -23,16 +23,18 @@ internal class AssistantRunner(private val model: AssistantModel?, private val a
         if (model == null) {
             val search = requireNotNull(discovery)
             val hits = search.search("", "all", null, 0)
-            for (hit in hits.take(2)) {
+            for (hit in hits.take(3)) {
+                if (search.relevantEvidence().size >= 2) break
                 validateScope()
                 search.read(hit.id)
             }
             validateScope()
             val facts = search.excerpts()
-            AssistantRules.verify(facts, search.evidence)
+            val supporting = search.relevantEvidence()
+            AssistantRules.verify(facts, supporting)
             return@withTimeout AssistantRunResult(
                 facts,
-                search.evidence,
+                supporting,
                 listOf(AssistantToolEvent("search_uit", hits.size), AssistantToolEvent("read_uit_source", search.evidence.size)),
                 "",
                 tools.coverage(),
@@ -48,6 +50,7 @@ internal class AssistantRunner(private val model: AssistantModel?, private val a
         workspace.turns.filter { turn ->
             turn.status == AssistantTurnStatus.COMPLETE &&
                 turn.model.isNotBlank() &&
+                !StudentQuestions.routedPrivately(turn.question) &&
                 turn.evidence.all { it.source == null || it.source in enabledAtStart }
         }.takeLast(3).forEach { turn ->
             input += buildJsonObject {

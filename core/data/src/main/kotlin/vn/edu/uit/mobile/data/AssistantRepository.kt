@@ -90,6 +90,7 @@ internal class LocalAssistantRepository(
 
     private suspend fun runTurn(id: String, question: String, language: String, progress: (AssistantProgress) -> Unit, searchOnly: Boolean) = withContext(Dispatchers.IO) {
         AssistantRules.question(question, language)
+        require(!StudentQuestions.routedPrivately(question)) { "Open My UIT data for this question" }
         initialize()
         check(runMutex.tryLock()) { "An assistant request is already running" }
         var started = false
@@ -112,11 +113,28 @@ internal class LocalAssistantRepository(
             suspend fun guard() {
                 mutex.withLock { check(epoch == token && library.value.workspaces.any { it.id == id && it.revision == revision && it.turns.lastOrNull()?.id == turnId }) { "Workspace changed during generation" } }
             }
-            val answer = runner.run(workspace, question, language, ::guard, progress)
+            announcements.initialize()
+            fun allowed(inbox: AnnouncementInbox) = workspace.scope.sources.filter { inbox.sources.getValue(it).enabled }.toSet()
+            val originalSources = allowed(announcements.state.value)
+            val answer = coroutineScope {
+                val turn = currentCoroutineContext().job
+                val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
+                    announcements.state.first { allowed(it) != originalSources }
+                    turn.cancel(CancellationException("Selected announcement permissions changed"))
+                }
+                try {
+                    runner.run(workspace, question, language, ::guard) { update ->
+                        if (turn.isActive && allowed(announcements.state.value) == originalSources) progress(update)
+                    }
+                } finally {
+                    watcher.cancel()
+                }
+            }
             guard()
             mutex.withLock {
                 check(epoch == token)
                 currentCoroutineContext().ensureActive()
+                check(allowed(announcements.state.value) == originalSources)
                 require(answer.evidence.all { it.source?.let { source -> announcements.state.value.sources.getValue(source).enabled } != false })
                 val old = library.value.workspaces.first { it.id == id && it.revision == revision }
                 val turn = old.turns.last().copy(status = AssistantTurnStatus.COMPLETE, facts = answer.facts, evidence = answer.evidence, events = answer.events, model = answer.model, coverage = answer.coverage, forumCoverage = answer.forumCoverage, discovery = answer.discovery)

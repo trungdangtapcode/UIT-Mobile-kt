@@ -16,6 +16,7 @@ import vn.edu.uit.mobile.forum.network.ForumParser
 
 interface AnnouncementRemote {
     suspend fun list(source: AnnouncementSource, page: Int): AnnouncementPage
+    suspend fun searchCtsv(terms: List<CampusTerm>, page: Int): AnnouncementPage = list(AnnouncementSource.CTSV, page)
     suspend fun article(item: OfficialAnnouncement): OfficialAnnouncement
     suspend fun image(url: String): ByteArray
 }
@@ -38,6 +39,13 @@ class PublicAnnouncementClient(
     }
 ) : AnnouncementRemote {
     override suspend fun list(source: AnnouncementSource, page: Int): AnnouncementPage = AnnouncementParser.list(source, page, get(source.page(page), 2 * 1024 * 1024).toString(Charsets.UTF_8))
+    override suspend fun searchCtsv(terms: List<CampusTerm>, page: Int): AnnouncementPage {
+        require(page in 0..2)
+        require(terms.size in 1..2 && terms.all { it in CampusVocabulary.terms })
+        val path = terms.joinToString(" ") { it.publicPhrase }.encodeURLPathPart()
+        val url = AnnouncementSource.CTSV.origin + "/search/node/" + path + (if (page == 0) "" else "?page=$page")
+        return AnnouncementParser.ctsvSearch(page, get(url, 2 * 1024 * 1024).toString(Charsets.UTF_8))
+    }
     override suspend fun article(item: OfficialAnnouncement): OfficialAnnouncement {
         require(AnnouncementUrls.article(item.url, item.source) == item.url)
         return AnnouncementParser.article(item, get(item.url, 2 * 1024 * 1024).toString(Charsets.UTF_8))
@@ -84,6 +92,30 @@ object AnnouncementParser {
     private fun date(raw: String): String {
         val match = Regex("(?<!\\d)(\\d{1,2})[/-](\\d{1,2})[/-](\\d{4})(?!\\d)").find(raw) ?: return ""
         return runCatching { LocalDate(match.groupValues[3].toInt(), match.groupValues[2].toInt(), match.groupValues[1].toInt()).toString() }.getOrDefault("")
+    }
+    fun ctsvSearch(page: Int, html: String): AnnouncementPage {
+        require(page in 0..2 && html.length <= 2 * 1024 * 1024)
+        val source = AnnouncementSource.CTSV
+        val doc = Ksoup.parse(html, source.origin)
+        val rows = doc.select("ol.search-results.node-results li.search-result")
+        if (rows.isEmpty()) {
+            check(doc.selectFirst("#search-form") != null && doc.text().contains("Your search yielded no results", true)) { "Unrecognized CTSV search page" }
+            return AnnouncementPage(emptyList(), false)
+        }
+        val items = rows.mapNotNull { row ->
+            val link = row.selectFirst("h3.title a[href]") ?: return@mapNotNull null
+            val url = AnnouncementUrls.article(link.attr("href"), source) ?: return@mapNotNull null
+            if (!URI(url).rawPath.matches(Regex("/bai-viet/[a-zA-Z0-9_-]+")) || link.text().isBlank()) return@mapNotNull null
+            OfficialAnnouncement(
+                url,
+                source,
+                link.text().take(1000),
+                date(row.selectFirst(".search-info")?.text().orEmpty()),
+                row.selectFirst(".search-snippet")?.text().orEmpty().take(2000)
+            )
+        }.distinctBy { it.url }.take(20)
+        val more = doc.select("a[href]").any { it.attr("href").startsWith("/search/node/") && it.attr("href").endsWith("?page=${page + 1}") }
+        return AnnouncementPage(items, more)
     }
     fun list(source: AnnouncementSource, page: Int, html: String): AnnouncementPage {
         require(html.length <= 2 * 1024 * 1024)

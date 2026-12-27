@@ -155,6 +155,79 @@ class AssistantDiscoveryTest {
         assertTrue(result.evidence.any { it.source == portal })
     }
 
+    @Test fun privatePromptsCannotEnterPublicHistoryOrReachAProviderThroughTheRepository() = runTest {
+        var invoked = false
+        val saved = AssistantMemory()
+        val repo = LocalAssistantRepository(saved, repository, {
+            invoked = true
+            error("Model should not be requested")
+        }, guest)
+        val workspace = repo.create("Public", scope)
+        for (prompt in listOf("My GPA", "My deadlines this week", "My student ID is 00000000", "Pay my tuition for me")) {
+            assertTrue(runCatching { repo.ask(workspace, prompt, "English") }.isFailure)
+            assertTrue(runCatching { repo.search(workspace, prompt, "English") }.isFailure)
+        }
+        assertFalse(invoked)
+        assertTrue(AssistantCodec.decode(requireNotNull(saved.read("library"))).workspaces.single().turns.isEmpty())
+        assertTrue(forumCalls.isEmpty())
+        assertTrue(published.isEmpty())
+    }
+
+    @Test fun disablingTheSelectedFeedCancelsAnInFlightModelBeforeItCanPublish() = runTest {
+        val entered = CompletableDeferred<Unit>()
+        val stopped = CompletableDeferred<Unit>()
+        val model = AssistantModel {
+            entered.complete(Unit)
+            try {
+                awaitCancellation()
+            } finally {
+                stopped.complete(Unit)
+            }
+        }
+        val repo = LocalAssistantRepository(AssistantMemory(), repository, { model }, guest)
+        val workspace = repo.create("Public", scope)
+        val active = launch { repo.ask(workspace, "Public health policy", "English") }
+        entered.await()
+        repository.configure(portal, false)
+        stopped.await()
+        active.join()
+        val result = repo.library.value.workspaces.single().turns.single()
+        assertEquals(AssistantTurnStatus.CANCELLED, result.status)
+        assertTrue(result.facts.isEmpty() && result.evidence.isEmpty())
+    }
+
+    @Test fun locationTimeEligibilityAndRequiredItemsAreSeparateVerbatimPassages() {
+        val query = CampusVocabulary.query("Nhận tài liệu ở đâu, phải mang gì và nhận khi nào?")
+        val paragraphs = listOf(
+            "New campus program",
+            "Đối tượng là sinh viên đang học tại trường.",
+            "Thời gian nhận từ 01/12/2026 đến 02/12/2026",
+            "Địa điểm:",
+            "Nhóm một nhận tại phòng A.",
+            "Nhóm hai tại sảnh B.",
+            "Lưu ý phải mang theo giấy hẹn."
+        )
+        val item = AssistantEvidence("one", notice.url, portal, "Title", notice.publishedDate, 10, "a".repeat(64), paragraphs)
+        val facts = CampusExcerpts.select(query, listOf(item, item.copy(id = "copy")))
+        assertEquals(listOf(2, 4, 5, 6, 1), facts.map { it.references.single().paragraph })
+        assertTrue(facts.all { it.text == paragraphs[it.references.single().paragraph] })
+        AssistantRules.verify(facts, listOf(item))
+    }
+
+    @Test fun currentSemesterQuestionPrefersRelevantPolicyToOlderSponsorshipWithoutErasingTheArchive() {
+        val question = CampusVocabulary.query("Hiện tại UIT trả học bổng qua ngân hàng nào? Có thay đổi gì không?").copy(currentYear = 2026)
+        val articles = listOf(
+            CampusDocument("sponsor", "Quyết định số 45/2023 trao học bổng do ngân hàng tài trợ", "Học bổng do ngân hàng tài trợ", ""),
+            CampusDocument("bank", "Thông báo thay đổi ngân hàng nhận học bổng từ năm 2026", "Sinh viên", ""),
+            CampusDocument("update", "Cập nhật tài khoản ngân hàng để nhận học bổng", "Sinh viên", "")
+        )
+        assertEquals(listOf("bank", "update", "sponsor"), CampusRanking.rank(question, articles).map { it.id })
+        assertFalse(question.expanded.contains("pvcombank", ignoreCase = true))
+        assertFalse(CampusRanking.relevantPeriod(question, "2013-07-12"))
+        assertTrue(CampusRanking.relevantPeriod(question, "2026-11-05"))
+        assertTrue(CampusRanking.relevantPeriod(question.copy(academicYear = 2013), "2013-07-12"))
+    }
+
     @Test fun frozenCorpusRecognizesAliasesBodiesAndAcademicYear() {
         val corpus = listOf(
             CampusDocument("gift", "Thông báo nhận quà tặng đầu năm học 2026-2027", "", "2026-11-02"),

@@ -44,6 +44,39 @@ class AnnouncementParserTest {
         assertNull(AnnouncementUrls.article("/sinh-vien/ho-so", news))
     }
 
+    @Test fun ctsvSearchAcceptsOnlyCompiledPublicTermsAndCanonicalArticles() = runTest {
+        val terms = CampusVocabulary.query("Hiện tại UIT trả học bổng qua ngân hàng nào? 00000000").terms
+        assertEquals(listOf("ngân hàng", "học bổng"), terms.map { it.publicPhrase })
+        val page = """<ol class="search-results node-results">
+           <li class="search-result"><h3 class="title"><a href="https://ctsv.uit.edu.vn/bai-viet/change">Bank update</a></h3><p class="search-snippet">Intro <strong>only</strong></p></li>
+           <li class="search-result"><h3 class="title"><a href="https://evil.example/bai-viet/other">Other site</a></h3></li>
+           <li class="search-result"><h3 class="title"><a href="/sinh-vien/ho-so">Profile</a></h3></li>
+           <li class="search-result"><h3 class="title"><a href="/bai-viet/other?auth=token">Query</a></h3></li>
+        </ol><a href="/search/node/test?page=1">Next</a>"""
+        var requests = 0
+        val client = PublicAnnouncementClient(
+            HttpClient(
+                MockEngine { request ->
+                    requests++
+                    assertEquals(HttpMethod.Get, request.method)
+                    assertEquals("ctsv.uit.edu.vn", request.url.host)
+                    assertEquals("/search/node/ngân hàng học bổng", request.url.encodedPath.decodeURLPart())
+                    assertNull(request.headers[HttpHeaders.Cookie])
+                    assertNull(request.headers[HttpHeaders.Authorization])
+                    respond(page, headers = headersOf(HttpHeaders.ContentType, "text/html"))
+                }
+            )
+        )
+        val result = client.searchCtsv(terms, 0)
+        assertTrue(result.more)
+        assertEquals("Intro only", result.items.single().excerpt)
+        assertTrue(result.items.single().bodyHtml.isEmpty())
+        assertTrue(runCatching { client.searchCtsv(listOf(CampusTerm("confidential", emptyList())), 0) }.isFailure)
+        assertTrue(runCatching { client.searchCtsv(terms, 3) }.isFailure)
+        assertTrue(runCatching { AnnouncementParser.ctsvSearch(0, "<form>Sign in</form>") }.isFailure)
+        assertEquals(1, requests)
+    }
+
     @Test fun unknownTemplateFailsInsteadOfReplacingGoodCacheWithAnEmptyList() {
         assertThrows(IllegalStateException::class.java) { AnnouncementParser.list(source, 0, "<h1>Sign in</h1>") }
     }

@@ -3,7 +3,10 @@ package vn.edu.uit.mobile.data
 import java.io.IOException
 import java.net.URI
 import kotlinx.coroutines.*
+import kotlinx.datetime.Instant
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.*
+import vn.edu.uit.mobile.common.UitTimeZone
 import vn.edu.uit.mobile.domain.*
 
 /** A turn owns its handles. Model-supplied text is used for local ranking only. */
@@ -17,7 +20,7 @@ internal class AssistantDiscovery(
     private val progress: (AssistantProgress) -> Unit,
     private val now: () -> Long = { System.currentTimeMillis() / 1000 }
 ) {
-    private val intent = CampusVocabulary.query(question, previous)
+    private val intent = CampusVocabulary.query(question, previous).copy(currentYear = Instant.fromEpochSeconds(now()).toLocalDateTime(UitTimeZone).year)
     private val discovered = mutableMapOf<String, Candidate>()
     private val opened = linkedMapOf<String, AssistantEvidence>()
     private val pages = mutableMapOf<Pair<AnnouncementSource, Int>, AnnouncementPage>()
@@ -100,7 +103,7 @@ internal class AssistantDiscovery(
         for (group in feeds) {
             val state = repository.state.value.sources.getValue(group)
             val stale = state.failed || state.checkedAt == 0L || now() - state.checkedAt > 6 * 3600L
-            val localMatch = cached.any { it.source == group && it.bodyHtml.isNotBlank() && intent.terms.any { term -> announcementText(term.publicPhrase) in announcementText(it.title) } }
+            val localMatch = intent.terms.isNotEmpty() && cached.any { it.source == group && it.bodyHtml.isNotBlank() && intent.terms.all { term -> announcementText(term.publicPhrase) in announcementText(it.title) } }
             if (page == 0 && !stale && localMatch) {
                 attempted += group.label
                 continue
@@ -112,7 +115,7 @@ internal class AssistantDiscovery(
             }
             val batch = pages[group to page] ?: request(group.label) {
                 check(enabled(group))
-                repository.discover(group, page)
+                repository.discover(group, page, if (group == AnnouncementSource.CTSV) intent.terms else emptyList())
             }?.also { pages[group to page] = it } ?: continue
             require(enabled(group))
             truncated = truncated || batch.more
@@ -192,7 +195,7 @@ internal class AssistantDiscovery(
         val uri = runCatching { URI(link) }.getOrNull() ?: return null
         if (uri.scheme != "https" || uri.rawUserInfo != null || uri.port != -1 || uri.rawQuery != null || uri.rawFragment != null) return null
         if (scope.discoverForum && uri.host == "forum.uit.edu.vn") return ForumUrls.target(link)?.let { Candidate.Topic(it.topicId) }
-        val group = listOf(AnnouncementSource.PORTAL, AnnouncementSource.UIT_NEWS).firstOrNull { it.origin == "https://" + uri.host && enabled(it) } ?: return null
+        val group = listOf(AnnouncementSource.PORTAL, AnnouncementSource.UIT_NEWS, AnnouncementSource.CTSV).firstOrNull { it.origin == "https://" + uri.host && enabled(it) } ?: return null
         if (!uri.rawPath.matches(Regex("/bai-viet/[a-zA-Z0-9_-]+")) || AnnouncementUrls.article(link, group) != link) return null
         return Candidate.Article(OfficialAnnouncement(link, group, group.label))
     }
@@ -207,16 +210,16 @@ internal class AssistantDiscovery(
         return listOf(first) + additional
     }
 
+    fun relevantEvidence(): List<AssistantEvidence> {
+        val year = intent.currentYear ?: return evidence
+        val current = evidence.any { (it.publishedDate.take(4).toIntOrNull() ?: 0) >= year - 1 }
+        return evidence.filter { CampusRanking.relevantPeriod(intent, it.publishedDate, current) }
+    }
+
     fun excerpts(): List<AssistantFact> {
-        val terms = PassageTokens.read(intent.expanded).toSet()
-        val snippets = evidence.mapNotNull { item ->
-            val best = item.paragraphs.withIndex().filter { it.value.length >= 8 }
-                .maxByOrNull { PassageTokens.read(it.value).distinct().count(terms::contains) } ?: return@mapNotNull null
-            val quote = best.value.take(550).trim()
-            if (quote.length < 8) return@mapNotNull null
-            AssistantFact(AssistantFactKind.FACT, quote, listOf(AssistantReference(item.id, best.index, quote)))
-        }
-        return snippets.ifEmpty { listOf(AssistantFact(AssistantFactKind.UNKNOWN, "No verifiable source excerpt.")) }
+        val current = relevantEvidence()
+        if (current.size < evidence.size) truncated = true
+        return CampusExcerpts.select(intent, current)
     }
 
     suspend fun call(name: String, arguments: JsonObject): Pair<String, Int> {

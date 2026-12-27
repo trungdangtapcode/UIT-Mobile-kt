@@ -2,19 +2,28 @@
 
 A standalone Android phone app for UIT Moodle and the current UIT student portal.
 The app builds from this repository and connects directly to the UIT services.
-See the [Privacy Policy and Terms of Use draft](docs/PRIVACY-AND-TERMS.md),
-[NOTICE](NOTICE) for third-party attributions, and the
+Read the [Privacy Policy](https://trungdangtapcode.github.io/uit-mobile/privacy/) or the
+[Vietnamese version](https://trungdangtapcode.github.io/uit-mobile/privacy/vi/). The
+[repository copy](docs/PRIVACY-AND-TERMS.md) is available alongside the
+[proposed Terms of Use](docs/TERMS-OF-USE.md).
+See [NOTICE](NOTICE) for third-party attributions and the
 [implementation plan](docs/plan/README.md) for the project's original design.
 The [SE114 Deep Links seminar](docs/seminars/se114-deep-links/README.md)
 includes the slides, Beamer sources, teaching notes, and phone demonstration.
 
 The app has five destinations: Today, Schedule, Courses, Deadlines & Inbox, and
 Academic. It supports current UIT SSO and linked undergraduate/graduate legacy
-Moodle accounts. Sign-in uses a temporary WebView; passwords stay inside the
-portal. Moodle and UIT Portal sessions are encrypted with an Android Keystore AES-256-GCM
+Moodle accounts. Courses and Portal use a temporary sign-in WebView. The
+separate Forum sign-in form handles credentials in memory. Moodle and UIT
+Portal sessions are encrypted with an Android Keystore AES-256-GCM
 key before being stored in DataStore.
 
 ## Interface and previews
+
+To read the policy offline before signing in, tap the profile icon and choose
+**Privacy policy**. If you have already connected an account, open the settings
+icon in Profile and choose **Privacy policy**. The reader includes shortcuts to
+the data removal instructions and the developer contact.
 
 Tap the toolbar account icon to view the linked student's **Profile**, including
 personal, family, academic, health and insurance information. Account management

@@ -48,13 +48,15 @@ class AssistantLiveDesignTest {
         override suspend fun remove(accountId: String) = error("No university account access")
         override suspend fun saveSessions(sessions: List<PortalSession>) = error("No university session access")
     }
-    private fun capturedState(answer: Boolean = false): AssistantUiState = runBlocking {
+    private fun capturedState(answer: Boolean = false, discovery: String? = null): AssistantUiState = runBlocking {
         Assume.assumeTrue(java.lang.Boolean.getBoolean("uit.assistant.preview"))
         val input = File(requireNotNull(System.getProperty("uit.assistant.capture.input")))
-        val noticesFile = File(input, if (answer) "notices.json" else "public-notices.json")
-        val workspaceFile = File(input, if (answer) "workspaces.json" else "public-workspaces.json")
+        val noticesFile = File(input, discovery?.let { "discovery-$it-notices.json" } ?: if (answer) "notices.json" else "public-notices.json")
+        val workspaceFile = File(input, discovery?.let { "discovery-$it-library.json" } ?: if (answer) "workspaces.json" else "public-workspaces.json")
         Assume.assumeTrue("Capture actual public context or a successful model run first", noticesFile.isFile && workspaceFile.isFile)
-        val notices = LocalAnnouncementRepository(PublicAnnouncementClient(), Memory(mutableMapOf("inbox" to noticesFile.readText())))
+        val cache = mutableMapOf<String, String>()
+        if (noticesFile.length() > 0) cache["inbox"] = noticesFile.readText()
+        val notices = LocalAnnouncementRepository(PublicAnnouncementClient(), Memory(cache))
         notices.initialize()
         val study = ConnectedStudyAiRepository(Memory(), owners)
         val repo = createAssistantRepository(notices, study, Memory(mutableMapOf("library" to workspaceFile.readText())))
@@ -68,6 +70,40 @@ class AssistantLiveDesignTest {
         val output = File(requireNotNull(System.getProperty("uit.assistant.capture.output"))).apply { mkdirs() }
         captureScreenRoboImage(File(output, "$name.png").absolutePath)
     }
+    private fun discovery(code: String, width: Int, large: Boolean = false) {
+        val initial = capturedState(discovery = code)
+        val workspace = initial.library.workspaces.single()
+        val answer = workspace.turns.single()
+        check(answer.model.isEmpty() && answer.discovery != null && answer.status == AssistantTurnStatus.COMPLETE)
+        AssistantRules.verify(answer.facts, answer.evidence)
+        if (large) RuntimeEnvironment.setFontScale(1.3f)
+        compose.setContent {
+            UitTheme(dark = true, dynamic = false) {
+                WorkspaceFrame(0, {}, {}, "", false, false, 0) {
+                    AssistantContent(initial.copy(selected = workspace.id))
+                }
+            }
+        }
+        val suffix = "$code-$width${if (large) "-large" else ""}"
+        compose.onNodeWithTag("assistant-content").performScrollToIndex(0)
+        capture("search-$suffix")
+        val source = "assistant-excerpt-${answer.id}-0"
+        compose.onNodeWithTag("assistant-content").performScrollToNode(hasTestTag(source))
+        compose.onNodeWithTag(source).assertIsDisplayed().performClick()
+        compose.onNodeWithText(answer.facts.first().text, substring = false).assertExists()
+        capture("search-reference-$suffix")
+    }
+
+    @Test fun actualSearchGift390() = discovery("u01", 390)
+
+    @Test
+    @Config(qualifiers = "vi-rVN-w360dp-h800dp-mdpi")
+    fun actualSearchHealth360() = discovery("u03", 360)
+
+    @Test
+    @Config(qualifiers = "vi-rVN-w412dp-h915dp-mdpi")
+    fun actualSearchBank412Large() = discovery("b01", 412, large = true)
+
     private fun workspace(width: Int, large: Boolean = false) {
         val initial = capturedState()
         if (large) RuntimeEnvironment.setFontScale(1.3f)

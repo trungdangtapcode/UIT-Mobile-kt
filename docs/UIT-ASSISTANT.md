@@ -30,6 +30,15 @@ uses a limited set of Vietnamese and English phrases. Select **My UIT data**
 explicitly for anything private, especially when phrasing is unusual. Avoid
 entering credentials or student numbers in any chat.
 
+Recognized questions that combine a score or first-person GPA reference with
+scholarship rules open the private flow. The privacy check covers grade
+abbreviations, score units and numbers more precise than the projection
+editor accepts. General questions about scholarship policy can still use
+public search. Older exchanges recognized as sensitive are hidden
+in shared history and excluded from provider context. The student can
+explicitly delete those exchanges. Updating the app does not silently delete
+saved workspaces or withdraw anything already sent to an external provider.
+
 ## Delivered scope
 
 Students can create, rename, reopen and delete encrypted device-local workspaces,
@@ -194,9 +203,22 @@ run scripts or open student-service pages during search. The archive request
 to [CTSV](https://ctsv.uit.edu.vn/) uses its public Drupal search route and
 validates canonical article URLs. Search results alone never supply the quote.
 
-Without a provider, the phone tries up to three candidates, stopping after
-two relevant documents. It selects original passages for timing, place,
-required items and applicability where possible. To avoid presenting old
+Without a provider, the phone reads up to three new candidates per page. It
+can stop after two relevant documents. If a page provides no usable passage,
+the app follows an advertised next page, stopping at page 2 or the existing
+request and document limits. The Forum adapter reads the server's pagination
+flag. Exhausting a limit with no usable result produces an incomplete-search
+message. Repeated links do not consume duplicate article reads.
+
+For an explicit academic-year range the app excludes conflicting titles
+before offering read handles. It rechecks the article or opening post after
+reading it. A primary document must carry year evidence. A linked companion
+notice with no other dates can use a compatible publication year. If the
+checked results cannot confirm the requested year, the app discloses that
+gap and returns no factual excerpt for it.
+
+The phone selects original passages for timing, place, required items and
+applicability where possible. To avoid presenting old
 advice as current, this mode filters passages over one calendar year behind
 an explicitly current request. For undated campus topics, a recent match
 also suppresses articles over two calendar years old. An explicit historical

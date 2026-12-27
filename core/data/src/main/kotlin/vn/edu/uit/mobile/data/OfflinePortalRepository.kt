@@ -18,11 +18,12 @@ import vn.edu.uit.mobile.moodle.*
 import vn.edu.uit.mobile.network.*
 
 class VaultAccountRepository(private val vault: SessionStore, private val store: SnapshotStore, private val materials: File? = null, private val onRemove: (String) -> Unit = {}) : AccountRepository {
+    private val updates = Mutex()
     override val accounts: Flow<List<Account>> = vault.sessions.map { sessions -> sessions.map { it.account } }
-    override suspend fun saveSessions(sessions: List<PortalSession>) {
+    override suspend fun saveSessions(sessions: List<PortalSession>) = updates.withLock {
         vault.save(sessions)
     }
-    override suspend fun remove(accountId: String) {
+    override suspend fun remove(accountId: String) = updates.withLock {
         vault.remove(accountId)
         // Once the session is removed, cancellation must not skip its local-data cleanup.
         withContext(NonCancellable + Dispatchers.IO) {
@@ -37,6 +38,16 @@ class VaultAccountRepository(private val vault: SessionStore, private val store:
             }
         }
     }
+}
+
+/** Removal waits for an in-progress write. A writer queued behind deletion must recheck the account. */
+internal class AccountSnapshotStore(private val vault: SessionStore, private val delegate: SnapshotStore) : SnapshotStore by delegate {
+    private val writes = Mutex()
+    override suspend fun write(accountId: String, snapshot: PortalSnapshot) = writes.withLock {
+        if (vault.sessions.first().none { it.account.id == accountId }) throw SessionExpiredException()
+        delegate.write(accountId, snapshot)
+    }
+    override suspend fun delete(accountId: String) = writes.withLock { delegate.delete(accountId) }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -361,8 +372,8 @@ class OfflinePortalRepository(
 class UitGraph(context: Context) {
     private val app = context.applicationContext
     val database = UitDatabase.create(app)
-    val store: SnapshotStore = RoomSnapshotStore(database)
     val vault = EncryptedSessionVault(app)
+    val store: SnapshotStore = AccountSnapshotStore(vault, RoomSnapshotStore(database))
     private val studyStorage = StudyPrivateStorage(app)
     private val bookmarkStorage = StudyPrivateStorage(app, "bookmarks", "uit.bookmarks.v1")
     private val workloadStorage = StudyPrivateStorage(app, "workload", "uit.workload.v1")

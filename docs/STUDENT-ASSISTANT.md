@@ -49,7 +49,7 @@ input, exports, analytics or diagnostic reports.
 
 Clearing the chat does not delete the normal Room cache used by other screens.
 Removing a linked account clears the corresponding service cache. The
-[privacy draft](PRIVACY-AND-TERMS.md) describes app storage and backup limits.
+[Privacy Policy](PRIVACY-AND-TERMS.md) describes app storage and backup limits.
 
 | Category | Source contract | Fields available in the private conversation |
 | --- | --- | --- |

@@ -4,7 +4,7 @@
     <string name="language_vietnamese" translatable="false">Tiếng Việt</string>
     <string name="language_english" translatable="false">English</string>
     <string name="auth_connect_title">Connect UIT SSO</string>
-    <string name="auth_connect_body">Bring Moodle courses and UIT Portal academic records into one workspace.</string>
+    <string name="auth_connect_body">This phone saves your UIT sessions and updates courses, deadlines and academic records in the background.</string>
     <string name="auth_account_academic">Academic records</string>
     <string name="auth_account_graduate">Graduate Moodle</string>
     <string name="auth_account_legacy">Legacy Moodle</string>

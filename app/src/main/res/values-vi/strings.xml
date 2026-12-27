@@ -21,4 +21,6 @@
     <string name="wd_manual">Bạn cũng có thể nhấn giữ màn hình chính, chọn Widget rồi chọn UIT Mobile.</string>
     <string name="wd_add">Thêm vào màn hình chính</string>
     <string name="wd_close">Đóng</string>
+    <string name="account_sheet_title">Tài khoản và giao diện</string>
+    <string name="account_sheet_detail">Dịch vụ đã kết nối và tùy chọn trên thiết bị</string>
 </resources>

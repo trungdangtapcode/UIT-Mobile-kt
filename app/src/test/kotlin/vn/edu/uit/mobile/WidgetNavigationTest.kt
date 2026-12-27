@@ -344,6 +344,28 @@ class WidgetNavigationTest {
         }
     }
 
+    @Test fun privacyIsReachableWithoutSignInAndNeverCoversAnIncomingReminder() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            compose.onNodeWithContentDescription("Open student profile").performClick()
+            compose.onNodeWithTag("privacy-entry").assertIsDisplayed().performClick()
+            compose.onNodeWithText("UIT Mobile Privacy Policy").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Close privacy policy").performClick()
+            compose.onNodeWithContentDescription("Manage accounts and appearance").performClick()
+            compose.onNodeWithText("Accounts & appearance").assertExists()
+            compose.onAllNodesWithTag("privacy-entry").onLast().performScrollTo().performClick()
+            compose.onNodeWithTag("privacy-content").assertIsDisplayed()
+            activity.newIntent(WidgetRoute("deadlines").intent(context))
+            compose.onNodeWithTag("privacy-content").assertDoesNotExist()
+            compose.onNodeWithText("Deadlines & inbox").assertIsDisplayed()
+            compose.onNodeWithText("Upcoming (", substring = true).assertIsSelected()
+            assertTrue(owners.value.isEmpty())
+        } finally {
+            activity.pause().stop().destroy()
+        }
+    }
+
     @Test fun tappingAWidgetClosesThePinChooserAndAccountSheet() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().visible()

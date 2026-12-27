@@ -115,13 +115,29 @@ object StudentQuestions {
     private val semester = Regex("""\b(?:hk|hoc ky|hoc ki|semester)\s*([123])\b""")
     private val academicYear = Regex("""\b(20\d{2})(?:\s+20\d{2})?\b""")
 
-    /** Preserve questions about the text of a public policy, even if it mentions GPA or a deadline. */
+    private val personalGrade = Regex("""\b(?:gpa|cpa|tbtl|dtbtl|dtbctl|diem trung binh|diem tich luy|bang diem|diem cuoi ky|diem cuoi ki|transcript|grade|grades|final exam score)\b""")
+    private val credentialWords = Regex("""\b(mat khau cua toi|my password|my bank account number|my student id is)\b""")
+    private val joinedScore = Regex("""(?i)\b(?:gpa|cpa|tbtl|dtbtl|dtb)\d{1,2}(?:[.,]\d+)?\b""")
+    private val speaker = Regex("""\b(?:toi|minh|em|tui|tao|my|mine|i)\b""")
+
+    /** Also used to hide legacy turns written before mixed grade/policy prompts were protected. */
+    fun sensitive(raw: String): Boolean {
+        val text = announcementText(raw)
+        return identifier.containsMatchIn(raw) || credentialWords.containsMatchIn(text) || personalScore(raw, text)
+    }
+
+    private fun personalScore(raw: String, text: String) = joinedScore.containsMatchIn(raw) ||
+        personalGrade.containsMatchIn(text) &&
+        (speaker.containsMatchIn(text) || number.containsMatchIn(termInQuestion.replace(raw, " ")))
+
+    /** General policy wording must never override an explicit score or a first-person grade. */
     fun routedPrivately(raw: String): Boolean {
         val kind = parse(raw).kind
         if (kind == StudentQuestionKind.HELP) return false
         if (kind in setOf(StudentQuestionKind.SENSITIVE_INPUT, StudentQuestionKind.READ_ONLY, StudentQuestionKind.HEALTH_APPOINTMENT)) return true
         val text = " " + announcementText(raw) + " "
         fun has(vararg words: String) = words.any { " $it " in text }
+        if (personalScore(raw, text)) return true
         if (has("my", "cua toi", "cua minh", "cua em", "toi co", "toi can", "toi con", "minh con", "chua nop", "ky nay")) return true
         return !has("tom tat", "thong bao", "dieu kien", "quy dinh", "quy che", "hoc bong", "bai viet", "forum", "policy", "scholarship", "summarize", "notice", "this post", "this topic")
     }
@@ -129,13 +145,13 @@ object StudentQuestions {
     fun parse(raw: String, previous: StudentQuestion? = null): StudentQuestion {
         val text = " " + announcementText(raw) + " "
         fun has(vararg alternatives: String) = alternatives.any { " $it " in text }
-        val grade = has("gpa", "tbtl", "dtbtl", "dtbctl", "diem trung binh", "diem tich luy", "bang diem", "transcript")
+        val grade = personalGrade.containsMatchIn(text) || joinedScore.containsMatchIn(raw)
         val task = has("deadline", "deadlines", "han nop", "bai tap", "chua nop", "assignment", "assignments", "qua han", "overdue")
         val calendar = has("lich hoc", "thoi khoa bieu", "tkb", "timetable", "my schedule", "my classes", "classes do i have", "class do i have", "what classes")
         val gradeFollowUp = previous?.sections?.contains(StudentSection.GRADES) == true
         val action = has("dang ky", "nop bai", "doi tai khoan", "cap nhat", "huy lich", "thanh toan", "register", "submit", "book", "pay", "change")
         val kind = when {
-            identifier.containsMatchIn(raw) || has("mat khau cua toi", "my password", "my bank account number", "my student id is") -> StudentQuestionKind.SENSITIVE_INPUT
+            identifier.containsMatchIn(raw) || credentialWords.containsMatchIn(text) -> StudentQuestionKind.SENSITIVE_INPUT
             has("dang ky giup", "nop bai giup", "thay toi", "thanh toan giup", "cap nhat tai khoan ngan hang va dang ky") ||
                 action &&
                 has("giup toi", "giup minh", "ho toi", "ho minh", "for me", "on my behalf") -> StudentQuestionKind.READ_ONLY
@@ -162,6 +178,8 @@ object StudentQuestions {
             previous?.kind == kind -> previous.period
             else -> StudentPeriod.THIS_WEEK
         }
+        val currentTerm = has("ky nay", "ki nay", "hoc ky nay", "hoc ki nay", "this term", "this semester", "current semester", "current term")
+        val priorTerm = previous.takeIf { gradeFollowUp && !currentTerm }
         val explicitTerm = semester.find(text)?.groupValues?.get(1)
         val year = academicYear.find(text)?.groupValues?.get(1)
         val cleaned = termInQuestion.replace(raw, " ")
@@ -174,9 +192,9 @@ object StudentQuestions {
             target ?: previous?.target?.takeIf { gradeFollowUp && kind != StudentQuestionKind.PROJECT },
             if (target != null) ('>' in raw && ">=" !in raw || has("lon hon", "tren", "hon", "above", "greater than")) else gradeFollowUp && previous?.strict == true,
             fixed ?: previous?.assumedScore?.takeIf { gradeFollowUp && kind == StudentQuestionKind.FINAL_EXAM },
-            explicitTerm ?: previous?.term?.takeIf { year == null && gradeFollowUp },
-            year ?: previous?.year?.takeIf { gradeFollowUp },
-            previous?.selectedTerm?.takeIf { gradeFollowUp && year == null && explicitTerm == null && !has("ky nay", "ki nay", "this term", "this semester") }
+            explicitTerm ?: priorTerm?.term?.takeIf { year == null },
+            year ?: priorTerm?.year,
+            priorTerm?.selectedTerm?.takeIf { year == null && explicitTerm == null }
         )
     }
 }

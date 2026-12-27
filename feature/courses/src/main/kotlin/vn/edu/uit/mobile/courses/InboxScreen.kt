@@ -1,6 +1,8 @@
 package vn.edu.uit.mobile.courses
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,6 +18,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -168,9 +172,33 @@ class InboxViewModel(private val repository: PortalRepository) : BaseMviViewMode
                         val events = groups[filter].orEmpty()
                         val missing = state.calendarMonths.upcomingFailures(today())
                         val list = rememberSaveable(state.deadlineFocus, saver = LazyListState.Saver) { LazyListState() }
+                        val focus = remember { Animatable(0f) }
+                        var highlighted by rememberSaveable { mutableIntStateOf(0) }
+                        LaunchedEffect(state.deadlineFocus) {
+                            if (state.deadlineFocus > 0 && state.deadlineFocus != highlighted) {
+                                highlighted = state.deadlineFocus
+                                focus.snapTo(1f)
+                                focus.animateTo(0f, tween(650))
+                            }
+                        }
+                        val accent = MaterialTheme.colorScheme.primary
                         LazyColumn(state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
                             item {
-                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { groups.forEach { (label, values) -> FilterChip(shape = TechnicalShapes.Control, selected = label == filter, onClick = { filter = label }, label = { Text(stringResource(R.string.inbox_group_count, inboxGroupLabel(label), values.size)) }) } }
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    groups.forEach { (label, values) ->
+                                        FilterChip(
+                                            modifier = Modifier.drawBehind {
+                                                if (label == filter && focus.value > 0) {
+                                                    drawLine(accent.copy(alpha = focus.value), Offset(0f, size.height), Offset(size.width, size.height), 3.dp.toPx())
+                                                }
+                                            },
+                                            shape = TechnicalShapes.Control,
+                                            selected = label == filter,
+                                            onClick = { filter = label },
+                                            label = { Text(stringResource(R.string.inbox_group_count, inboxGroupLabel(label), values.size)) }
+                                        )
+                                    }
+                                }
                                 Spacer(Modifier.height(12.dp))
                             }
                             if (missing.isNotEmpty()) {

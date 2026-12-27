@@ -104,7 +104,7 @@ fun WorkspaceFrame(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f))
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                             NavigationBar(
-                                modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth().testTag("mobile-bottom-navigation"),
+                                modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth().selectionBar(selected, WorkspaceDestinations.size, top = true).testTag("mobile-bottom-navigation"),
                                 containerColor = MaterialTheme.colorScheme.background,
                                 tonalElevation = 0.dp
                             ) {

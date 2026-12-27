@@ -121,6 +121,13 @@ fun AssistantContent(
     val coroutine = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
     val frozenNow = remember { kotlinx.datetime.Clock.System.now().epochSeconds }
+    val latest = workspace?.turns?.lastOrNull()
+    val questionMotion = key(workspace?.id) {
+        rememberPaneMotion(latest?.id, vertical = true) { _, id -> if (id != null && latest?.status == AssistantTurnStatus.RUNNING) 1 else 0 }
+    }
+    val answerMotion = key(workspace?.id, latest?.id) {
+        rememberPaneMotion(latest?.status, vertical = true) { from, _ -> if (from == AssistantTurnStatus.RUNNING) 1 else 0 }
+    }
     // Follow a newly submitted question, not every token or the end of a long answer.
     LaunchedEffect(workspace?.id, workspace?.turns?.size) {
         if (workspace != null && workspace.turns.isNotEmpty()) scroll.animateScrollToItem(assistantQuestionIndex(workspace))
@@ -291,7 +298,8 @@ fun AssistantContent(
                 }
                 workspace.turns.forEach { turn ->
                     item(key = "${turn.id}-question") {
-                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
+                        val motion = if (turn.id == latest?.id) questionMotion else Modifier
+                        Row(motion.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
                             Surface(Modifier.fillMaxWidth(.88f).testTag("assistant-user-${turn.id}"), shape = TechnicalShapes.Panel, color = MaterialTheme.colorScheme.primaryContainer) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(stringResource(R.string.as_you), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = .7f))
@@ -314,7 +322,8 @@ fun AssistantContent(
                         val refs = turn.facts.flatMap { it.references }.distinct()
                         turn.facts.forEachIndexed { index, fact ->
                             item(key = "${turn.id}-fact-$index") {
-                                Column(Modifier.fillMaxWidth().testTag("assistant-answer-${turn.id}-$index"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                val motion = if (turn.id == latest?.id) answerMotion else Modifier
+                                Column(motion.fillMaxWidth().testTag("assistant-answer-${turn.id}-$index"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     if (fact.kind != AssistantFactKind.FACT) Text(stringResource(if (fact.kind == AssistantFactKind.SUGGESTION) R.string.as_suggestion else R.string.as_unknown), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
                                     val numbers = fact.references.map { refs.indexOf(it) + 1 }.joinToString(", ")
                                     Text(fact.text + if (numbers.isEmpty()) "" else "  [$numbers]", style = MaterialTheme.typography.bodyLarge)
@@ -600,7 +609,8 @@ private fun assistantQuestionIndex(workspace: AssistantWorkspace): Int = workspa
 
 @Composable
 private fun AssistantTyping(progress: AssistantProgress?) {
-    Column(Modifier.fillMaxWidth().testTag("assistant-progress"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val stageMotion = rememberPaneMotion(progress?.tool, vertical = true) { _, _ -> 1 }
+    Column(stageMotion.fillMaxWidth().testTag("assistant-progress"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
             Text(

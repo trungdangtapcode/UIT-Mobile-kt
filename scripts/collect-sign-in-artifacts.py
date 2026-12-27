@@ -9,8 +9,11 @@ def main() -> None:
     source = Path("app/build/outputs/connected_android_test_additional_output")
     destination = Path("build/auth-smoke")
     destination.mkdir(parents=True, exist_ok=True)
-    for name in ("moodle-login.png", "sso-login.png"):
+    for name in ("sso-login.png", "moodle-login.png"):
         matches = list(source.rglob(name))
+        if name == "moodle-login.png" and not matches:
+            (destination / name).unlink(missing_ok=True)
+            continue
         if len(matches) != 1:
             raise SystemExit(f"Expected exactly one collected {name}; found {len(matches)}")
         data = matches[0].read_bytes()

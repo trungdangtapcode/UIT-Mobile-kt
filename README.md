@@ -96,7 +96,7 @@ an emulator. Older layout experiments are historical, not current product target
 
 ## Build and run
 
-Use JDK 21, Android SDK platform 35 and build tools 35.0.0. The checked-in Gradle
+Use JDK 21, Android SDK platform 36 and build tools 35.0.0. The checked-in Gradle
 wrapper downloads Gradle 8.11.1 and verifies its SHA-256 checksum. Android 8.0
 (API 26) or newer is required on the device.
 

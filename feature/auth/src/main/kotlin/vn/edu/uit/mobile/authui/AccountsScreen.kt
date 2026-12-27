@@ -41,7 +41,7 @@ class AccountsViewModel(private val repository: AccountRepository) : BaseMviView
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun AccountsScreen(viewModel: AccountsViewModel, onLogin: (String) -> Unit, dark: Boolean, dynamic: Boolean, onDark: (Boolean) -> Unit, onDynamic: (Boolean) -> Unit, onProfile: ((Account) -> Unit)? = null, onWidgets: (() -> Unit)? = null, language: AppLanguage = AppLanguage.VIETNAMESE, onLanguage: (AppLanguage) -> Unit = {}) {
+fun AccountsScreen(viewModel: AccountsViewModel, onLogin: (String) -> Unit, dark: Boolean, dynamic: Boolean, onDark: (Boolean) -> Unit, onDynamic: (Boolean) -> Unit, onProfile: ((Account) -> Unit)? = null, onWidgets: (() -> Unit)? = null, language: AppLanguage = AppLanguage.VIETNAMESE, onLanguage: (AppLanguage) -> Unit = {}, onReconnect: (Account) -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var removing by remember { mutableStateOf<Account?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -67,7 +67,7 @@ fun AccountsScreen(viewModel: AccountsViewModel, onLogin: (String) -> Unit, dark
                 Text(account.baseUrl, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (onProfile != null) TextButton(onClick = { onProfile(account) }, shape = TechnicalShapes.Control) { Text(stringResource(R.string.auth_view_profile)) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { onLogin(if (account.portal != PortalType.MOODLE) "https://courses.uit.edu.vn" else account.baseUrl) }, shape = TechnicalShapes.Field) {
+                    OutlinedButton(onClick = { onReconnect(account) }, shape = TechnicalShapes.Field) {
                         Icon(Icons.Outlined.Refresh, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.auth_sign_in_again))

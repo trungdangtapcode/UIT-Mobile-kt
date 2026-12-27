@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.os.BundleCompat
 import androidx.lifecycle.ViewModel
@@ -525,7 +526,7 @@ private fun UitShell(
     if (showAccounts) {
         ModalBottomSheet(shape = TechnicalShapes.Dialog, onDismissRequest = { showAccounts = false }) {
             Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                SectionHeading("Accounts & appearance", "Your connected portals and workspace preferences")
+                SectionHeading(stringResource(R.string.account_sheet_title), stringResource(R.string.account_sheet_detail))
                 accountContent()
             }
         }

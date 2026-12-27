@@ -21,4 +21,6 @@
     <string name="wd_manual">You can also long-press your home screen, choose Widgets, then UIT Mobile.</string>
     <string name="wd_add">Add to home screen</string>
     <string name="wd_close">Close</string>
+    <string name="account_sheet_title">Accounts &amp; appearance</string>
+    <string name="account_sheet_detail">Your connected portals and workspace preferences</string>
 </resources>

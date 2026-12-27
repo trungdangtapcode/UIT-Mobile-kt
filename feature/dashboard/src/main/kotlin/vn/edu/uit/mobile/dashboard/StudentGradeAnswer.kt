@@ -24,12 +24,15 @@ import vn.edu.uit.mobile.model.SemesterGradeSummary
 
 private fun BigDecimal.display() = setScale(2, RoundingMode.HALF_UP).toPlainString()
 private fun BigDecimal.reported() = setScale(maxOf(scale(), 2)).toPlainString()
-private fun String.asScore(): BigDecimal? = replace(',', '.').toBigDecimalOrNull()?.takeIf { it.scale() in 0..2 && it >= BigDecimal.ZERO && it <= BigDecimal.TEN }
 
 @Composable
-internal fun StudentGradeAnswer(record: StudentRecord.Grades, question: StudentQuestion, at: Long, asOf: Long, onTerm: (String) -> Unit) {
+internal fun StudentGradeAnswer(record: StudentRecord.Grades, turn: StudentTurn, asOf: Long, onTerm: (String) -> Unit, onScenario: (GradeDraft) -> Unit) {
+    val question = turn.request
+    val at = turn.at
     val summaries = remember(record) { StudentGrades.reported(record) }
     val terms = record.transcript.semesters
+    // A specific row-age notice replaces the generic partial warning for a summary-only read.
+    val stamp = if (record.transcript.semesterRowsMissing) record.origin.copy(partial = false) else record.origin
     var term by remember(record, question) { mutableStateOf(StudentGrades.selectTerm(terms, question, at)) }
     var transcript by remember { mutableStateOf(false) }
     var calculating by remember { mutableStateOf(question.kind !in setOf(StudentQuestionKind.GPA, StudentQuestionKind.EXPLAIN_GPA)) }
@@ -44,8 +47,8 @@ internal fun StudentGradeAnswer(record: StudentRecord.Grades, question: StudentQ
                 Text(summary.score.reported(), style = MaterialTheme.typography.titleLarge.copy(fontFamily = CampusMono), color = MaterialTheme.colorScheme.primary)
             }
         }
-        StatusLine(record.origin, asOf)
-        summaries.filter { it.metric == AverageMetric.TERM }.takeIf { it.size > 1 }?.minByOrNull { it.score }?.let { lowest ->
+        StatusLine(stamp, asOf)
+        summaries.filter { !record.transcript.semesterRowsMissing && it.metric == AverageMetric.TERM }.takeIf { it.size > 1 }?.minByOrNull { it.score }?.let { lowest ->
             Text(stringResource(R.string.student_lowest, lowest.semester.orEmpty(), lowest.score.reported()), style = MaterialTheme.typography.bodyMedium)
         }
         if (question.kind == StudentQuestionKind.EXPLAIN_GPA) {
@@ -53,7 +56,8 @@ internal fun StudentGradeAnswer(record: StudentRecord.Grades, question: StudentQ
             check.blocked?.let { Text(blockMessage(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary) }
         }
     }
-    if (calculating) StatusLine(record.origin, asOf)
+    if (calculating) StatusLine(stamp, asOf)
+    if (record.transcript.semesterRowsMissing) SemesterCacheNotice(record.transcript.retainedRowsAt)
     if (terms.isNotEmpty()) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (terms.size > 1 || current == null) {
@@ -93,7 +97,7 @@ internal fun StudentGradeAnswer(record: StudentRecord.Grades, question: StudentQ
                 Text(stringResource(R.string.student_missing_term), style = MaterialTheme.typography.bodyMedium)
             }
             if (calculating && current != null) {
-                key(current.semesterName) { GradeScenario(record, current, question) }
+                key(current.semesterName) { GradeScenario(record, current, turn, onScenario) }
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton({ transcript = true }, enabled = current != null, shape = TechnicalShapes.Control, modifier = Modifier.testTag("student-transcript")) {
@@ -104,7 +108,7 @@ internal fun StudentGradeAnswer(record: StudentRecord.Grades, question: StudentQ
                 }
             }
         }
-    } else {
+    } else if (!record.transcript.semesterRowsMissing) {
         Text(stringResource(R.string.student_missing_term), style = MaterialTheme.typography.bodyMedium)
     }
     if (transcript && current != null) {
@@ -123,21 +127,22 @@ internal fun StudentGradeAnswer(record: StudentRecord.Grades, question: StudentQ
 }
 
 @Composable
-private fun GradeScenario(record: StudentRecord.Grades, term: SemesterGradeSummary, request: StudentQuestion) {
+private fun GradeScenario(record: StudentRecord.Grades, term: SemesterGradeSummary, turn: StudentTurn, onEdit: (GradeDraft) -> Unit) {
+    val request = turn.request
+    val draft = turn.draft ?: GradeDraft(request.target?.toPlainString().orEmpty(), request.strict)
     val attempts = remember(record, term) { StudentGrades.attempts(record, term.semesterName) }
     val pending = attempts.filter { it.treatment == GradeTreatment.PENDING }
-    var target by remember { mutableStateOf(request.target?.toPlainString().orEmpty()) }
-    var strict by remember { mutableStateOf(request.strict) }
-    var estimates by remember {
+    val target = draft.target
+    val strict = draft.strict
+    val estimates = draft.estimates ?: remember(request, pending) {
         val fixed = request.assumedScore
         val largest = pending.maxByOrNull { it.row.credits }
-        val marks = when {
+        when {
             request.kind == StudentQuestionKind.MAXIMUM -> pending.associate { it.key to "10" }
             request.kind in setOf(StudentQuestionKind.FIX_HEAVIEST, StudentQuestionKind.FINAL_EXAM) && fixed != null && largest != null && pending.count { it.row.credits == largest.row.credits } == 1 ->
                 mapOf(largest.key to fixed.toPlainString())
             else -> emptyMap()
         }
-        mutableStateOf(marks)
     }
     val invalid = estimates.values.any { it.isNotEmpty() && it.asScore() == null }
     val trace = remember(record, term, estimates) {
@@ -171,9 +176,9 @@ private fun GradeScenario(record: StudentRecord.Grades, term: SemesterGradeSumma
         if (request.assumedScore != null && pending.count { it.row.credits == pending.maxOf { row -> row.row.credits } } > 1 && estimates.isEmpty()) {
             Text(stringResource(R.string.student_tie), style = MaterialTheme.typography.bodySmall)
         }
-        ScoreField(target, stringResource(R.string.student_target)) { target = it }
+        ScoreField(target, stringResource(R.string.student_target)) { onEdit(draft.copy(target = it)) }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(strict, { strict = it })
+            Checkbox(strict, { onEdit(draft.copy(strict = it)) })
             Text(stringResource(R.string.student_more_than), style = MaterialTheme.typography.bodyMedium)
         }
         if (request.kind == StudentQuestionKind.FINAL_EXAM) Text(stringResource(R.string.student_final_help), style = MaterialTheme.typography.bodySmall)
@@ -181,7 +186,7 @@ private fun GradeScenario(record: StudentRecord.Grades, term: SemesterGradeSumma
             val row = attempt.row
             val raw = estimates[attempt.key].orEmpty()
             Text(row.courseName + " · " + stringResource(R.string.student_credits, row.credits), style = MaterialTheme.typography.titleSmall)
-            ScoreField(raw, stringResource(R.string.student_estimate, row.courseCode)) { estimates = estimates + (attempt.key to it) }
+            ScoreField(raw, stringResource(R.string.student_estimate, row.courseCode)) { onEdit(draft.copy(estimates = estimates + (attempt.key to it))) }
             if (request.kind == StudentQuestionKind.FINAL_EXAM) {
                 val courseTarget = raw.asScore()
                 if (courseTarget != null) {
@@ -200,8 +205,8 @@ private fun GradeScenario(record: StudentRecord.Grades, term: SemesterGradeSumma
                 }
             }
         }
-        TextButton({ estimates = pending.associate { it.key to "10" } }, shape = TechnicalShapes.Control) { Text(stringResource(R.string.student_all_tens)) }
-        if (estimates.isNotEmpty()) TextButton({ estimates = emptyMap() }, shape = TechnicalShapes.Control) { Text(stringResource(R.string.student_reset)) }
+        TextButton({ onEdit(draft.copy(estimates = pending.associate { it.key to "10" })) }, shape = TechnicalShapes.Control) { Text(stringResource(R.string.student_all_tens)) }
+        if (estimates.isNotEmpty()) TextButton({ onEdit(draft.copy(estimates = emptyMap())) }, shape = TechnicalShapes.Control) { Text(stringResource(R.string.student_reset)) }
     }
     var showTrace by remember { mutableStateOf(request.kind == StudentQuestionKind.EXPLAIN_GPA) }
     TextButton({ showTrace = !showTrace }, shape = TechnicalShapes.Control, modifier = Modifier.testTag("student-calculation")) { Text(stringResource(if (showTrace) R.string.student_close else R.string.student_details)) }

@@ -153,6 +153,23 @@ class AssistantDesignTest {
         compose.onNodeWithContentDescription("Draft a local checklist").assertDoesNotExist()
     }
 
+    @Test fun legacyPersonalGradeIsHiddenWithItsAnswerUntilTheStudentDeletesIt() {
+        val question = "GPA mình 8.2 có đủ điều kiện nhận học bổng không?"
+        val privateTurn = turn.copy(question = question)
+        val old = workspace.copy(turns = listOf(privateTurn))
+        var removed = ""
+        compose.setContent {
+            UitTheme { AssistantContent(state.copy(library = AssistantLibrary(listOf(old))), onDeleteTurn = { removed = it }) }
+        }
+        compose.onNodeWithTag("assistant-hidden-turn").assertIsDisplayed()
+        compose.onNodeWithText(question).assertDoesNotExist()
+        compose.onNodeWithText(turn.facts.single().text, substring = true).assertDoesNotExist()
+        assertEquals("", removed)
+        compose.onNodeWithTag("assistant-hidden-turn").onChildAt(1).performClick()
+        compose.onAllNodesWithText("Delete answer").onLast().performClick()
+        assertEquals(turn.id, removed)
+    }
+
     @Test fun forumSummaryPresetFillsTheComposerWithoutCallingTheModel() {
         var sent = ""
         val forum = workspace.copy(scope = AssistantScope(emptySet(), forum = AssistantForumScope(7)), turns = emptyList())

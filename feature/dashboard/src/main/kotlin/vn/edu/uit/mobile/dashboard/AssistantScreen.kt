@@ -142,6 +142,9 @@ fun AssistantContent(
     val clipboard = LocalClipboard.current
     val frozenNow = remember { kotlinx.datetime.Clock.System.now().epochSeconds }
     val latest = workspace?.turns?.lastOrNull()
+    val hidden = remember(workspace?.turns) {
+        workspace?.turns.orEmpty().filter { StudentQuestions.sensitive(it.question) }.mapTo(mutableSetOf()) { it.id }
+    }
     val questionMotion = key(workspace?.id) {
         rememberPaneMotion(latest?.id, vertical = true) { _, id -> if (id != null && latest?.status == AssistantTurnStatus.RUNNING) 1 else 0 }
     }
@@ -150,7 +153,7 @@ fun AssistantContent(
     }
     // Follow a newly submitted question, not every token or the end of a long answer.
     LaunchedEffect(workspace?.id, workspace?.turns?.size) {
-        if (workspace != null && workspace.turns.isNotEmpty()) scroll.animateScrollToItem(assistantQuestionIndex(workspace))
+        if (workspace != null && workspace.turns.isNotEmpty()) scroll.animateScrollToItem(assistantQuestionIndex(workspace, hidden))
     }
     Column(Modifier.fillMaxSize().testTag("assistant-screen")) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -339,6 +342,17 @@ fun AssistantContent(
                     }
                 }
                 workspace.turns.forEach { turn ->
+                    if (turn.id in hidden) {
+                        item(key = "${turn.id}-private") {
+                            Column(Modifier.fillMaxWidth().testTag("assistant-hidden-turn")) {
+                                Text(stringResource(R.string.as_private_history), style = MaterialTheme.typography.bodyMedium)
+                                TextButton({ deletionTurn = turn.id }, enabled = !state.busy && turn.status != AssistantTurnStatus.RUNNING) {
+                                    Text(stringResource(R.string.as_delete_answer))
+                                }
+                            }
+                        }
+                        return@forEach
+                    }
                     item(key = "${turn.id}-question") {
                         val motion = if (turn.id == latest?.id) questionMotion else Modifier
                         Row(motion.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
@@ -738,8 +752,12 @@ private fun asSourceTime(value: String): String = runCatching { asTime(Instant.p
 private fun asTime(seconds: Long): String = if (seconds <= 0) "—" else Instant.fromEpochSeconds(seconds).toLocalDateTime(TimeZone.of("Asia/Ho_Chi_Minh")).toString().replace('T', ' ').take(16) + " GMT+07"
 
 /** Number of lazy items preceding the most recent user message. */
-private fun assistantQuestionIndex(workspace: AssistantWorkspace): Int = workspace.turns.dropLast(1).sumOf { turn ->
-    if (turn.status == AssistantTurnStatus.COMPLETE) 3 + turn.facts.size else 3
+private fun assistantQuestionIndex(workspace: AssistantWorkspace, hidden: Set<String>): Int = workspace.turns.dropLast(1).sumOf { turn ->
+    when {
+        turn.id in hidden -> 1
+        turn.status == AssistantTurnStatus.COMPLETE -> 3 + turn.facts.size
+        else -> 3
+    }
 }
 
 @Composable
@@ -747,7 +765,7 @@ private fun DiscoverySummary(report: AssistantDiscoveryReport, local: Boolean) {
     val status = when (report.status) {
         DiscoveryStatus.FOUND -> if (report.partial) R.string.as_some_sources else R.string.as_found_sources
         DiscoveryStatus.EMPTY -> R.string.as_zero_results
-        DiscoveryStatus.INCOMPLETE -> R.string.as_incomplete
+        DiscoveryStatus.INCOMPLETE -> if (report.yearMismatch) R.string.as_other_year else R.string.as_incomplete
         DiscoveryStatus.OFFLINE -> R.string.as_no_network
         DiscoveryStatus.RATE_LIMITED -> R.string.as_rate_limit
         DiscoveryStatus.DISABLED -> R.string.as_search_disabled

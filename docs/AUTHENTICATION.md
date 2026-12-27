@@ -6,7 +6,8 @@ own session cookie. The app retains only those service cookies in its encrypted
 vault; it never reads the password field or persists Keycloak identity cookies.
 
 1. Open `https://courses.uit.edu.vn/login/index.php` in the temporary WebView.
-2. Follow the portal's UIT SSO link and sign in at `sso.uit.edu.vn`.
+2. Courses either redirects to UIT SSO or presents an OAuth link. Follow the
+   link when it appears and sign in at `sso.uit.edu.vn`.
 3. Read Moodle's sesskey and a same-origin profile link with a positive user ID.
    Current Moodle exposes more than one profile link; the first link can omit its
    ID. Inspect all eligible profile links rather than stopping at the first one.
@@ -22,8 +23,9 @@ control. Retry starts at a safe login entry rather than replaying a submitted fo
 
 For a linked current Courses account, **Sign in again** uses a shorter recovery
 flow. It opens the official Courses login page to obtain its current Moodle
-session state, then follows the single same-origin UIT OAuth entry displayed by
-that page. The login form remains available if the expected entry changes. Once
+session state and follows the server redirect or the single same-origin UIT
+OAuth entry displayed by that page. The login form remains available if the
+expected entry changes. Once
 Courses returns a valid session for the same Moodle account, the app saves that
 session and closes the dialog without opening Portal or requesting notification
 permission again. A different Moodle account is rejected and can be retried
@@ -107,16 +109,15 @@ needed by the app. It does not store the full personal-information form.
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-`LiveSignInSmokeTest` checks real UIT HTTPS connections and opens the Moodle and
-SSO pages in Android WebView on API 30. It verifies that the password form renders;
-CI receives no student credentials and does not claim to test an authenticated
-student session. Its screenshots contain only the public login pages.
+`LiveSignInSmokeTest` opens the public Courses login URL in Android WebView on
+API 30. It follows the OAuth link if Courses displays one. Both paths require
+the username and password fields to render on `https://sso.uit.edu.vn`.
+The test stops at that form and uses no student credentials.
 
-The smoke test writes screenshots to AGP's `additionalTestOutputDir`, allowing
-the test runner to copy them to the host before device teardown. CI then runs
-`scripts/collect-sign-in-artifacts.py`, which requires both nonempty PNG captures
-under `app/build/outputs/connected_android_test_additional_output` before upload.
-It does not require an ADB connection after the Gradle test task completes.
+The smoke test captures the SSO form and, when shown, the intermediate Courses
+page. For runs using AGP's `additionalTestOutputDir`, use
+`scripts/collect-sign-in-artifacts.py` to validate the SSO screenshot and any
+Courses screenshot collected under `app/build/outputs/connected_android_test_additional_output`.
 
 Full authenticated Moodle-to-Portal login was separately tested interactively with
 an authorized UIT account. Timetable, transcript and profile responses were used

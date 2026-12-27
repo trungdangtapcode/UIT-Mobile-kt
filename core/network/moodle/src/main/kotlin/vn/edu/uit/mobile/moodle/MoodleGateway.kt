@@ -83,7 +83,12 @@ class MoodleGateway(
             else -> null
         }
         val files = submission.list("plugins").flatMap { it.list("fileareas").flatMap { area -> area.list("files") } }
-        return SubmissionStatus(state, submission.long("timemodified"), files(files), result.field("feedback").field("grade").str("grade"), pending, attempt.long("extensionduedate").takeIf { it > 0 })
+        val permission = when {
+            flag("locked") == true || flag("submissionsenabled") == false || flag("cansubmit") == false -> false
+            flag("locked") == false && flag("submissionsenabled") == true && flag("cansubmit") == true && pending == true -> true
+            else -> null
+        }
+        return SubmissionStatus(state, submission.long("timemodified"), files(files), result.field("feedback").field("grade").str("grade"), pending, attempt.long("extensionduedate").takeIf { it > 0 }, permission)
     }
     suspend fun submitFile(assignment: Assignment, name: String, data: ByteArray, confirmed: Boolean) {
         require(confirmed) { "Confirm the file submission first" }

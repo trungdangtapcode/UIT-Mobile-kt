@@ -13,6 +13,7 @@ fun List<CalendarMonthSync>.upcomingFailures(date: LocalDate): List<CalendarMont
 }
 
 interface PortalRepository {
+    val studentContext: StudentContextSource? get() = null
     val snapshot: Flow<PortalSnapshot>
     val syncState: Flow<SyncState>
     suspend fun calendar(year: Int, month: Int): AppResult<Unit, AppError>

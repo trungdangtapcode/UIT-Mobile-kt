@@ -79,18 +79,47 @@ object UitPortalParser {
     }
 
     fun transcript(data: JsonElement): AcademicTranscript {
-        val semesters = data.field("bySemester").field("semester_groups") as? JsonArray ?: throw InvalidResponseException("UIT Portal transcript semesters are missing")
         val summary = data.field("bySemester").field("summary")
+        fun score(value: String) = number(value)?.takeIf { it.isFinite() && it in 0.0..10.0 }
+        val semesters = data.field("bySemester").field("semester_groups") as? JsonArray
+            ?: if (score(summary.str("gpa_accumulated")) != null || score(summary.str("gpa_all")) != null) {
+                JsonArray(emptyList())
+            } else {
+                throw InvalidResponseException("UIT Portal transcript semesters are missing")
+            }
         val earned = summary.int("accumulated_credits")
         val total = data.field("byCtdt").field("statistics").int("total_program_credit")
         return AcademicTranscript(
             semesters = semesters.map { semester ->
                 val courses = semester.list("subjects").map { row ->
-                    CourseGradeRow(row.str("subject_code"), row.str("subject_name"), row.int("number_of_credit"), number(row.str("process_point")), number(row.str("midterm_score")), number(row.str("practice_point")), number(row.str("final_point")), number(row.str("course_point")), row.str("status_point"))
+                    val weights = (row.field("weights") as? JsonObject)?.let { fields ->
+                        fun percent(key: String) = number(fields.str(key))?.takeIf { it in 0.0..100.0 && it % 1.0 == 0.0 }?.toInt()
+                        GradeWeights(percent("process"), percent("midterm"), percent("practice"), percent("final"))
+                    }
+                    val credits = number(row.str("number_of_credit"))?.takeIf { it in 0.0..Int.MAX_VALUE.toDouble() && it % 1.0 == 0.0 }?.toInt()
+                    val totalScore = row.str("course_point").trim()
+                    CourseGradeRow(
+                        row.str("subject_code"), row.str("subject_name"), credits ?: 0,
+                        score(row.str("process_point")), score(row.str("midterm_score")), score(row.str("practice_point")),
+                        score(row.str("final_point")), score(totalScore), row.str("status_point").trim(),
+                        row.str("id").takeIf { it.isNotBlank() }, weights,
+                        incompleteCredits = credits == null,
+                        invalidScore = totalScore.isNotEmpty() && score(totalScore) == null
+                    )
                 }
-                SemesterGradeSummary("${semester.str("semester_label")} · ${semester.str("year_name")}", number(semester.str("average_point")), semester.int("total_credit"), courses.filter { (it.totalScore ?: 0.0) >= 5.0 }.sumOf { it.credits }, courses)
+                SemesterGradeSummary(
+                    "${semester.str("semester_label")} · ${semester.str("year_name")}",
+                    score(semester.str("average_point")),
+                    semester.int("total_credit"),
+                    courses.filter { (it.totalScore ?: 0.0) >= 5.0 }.sumOf { it.credits },
+                    courses,
+                    semester.str("year_name").ifBlank { null },
+                    semester.str("semester_key").ifBlank { null }
+                )
             },
-            cumulativeGpa = number(summary.str("gpa_accumulated")),
+            cumulativeGpa = score(summary.str("gpa_accumulated")),
+            overallGpa = score(summary.str("gpa_all")),
+            attemptedCredits = summary.str("total_credits_all").toIntOrNull()?.takeIf { it >= 0 },
             totalCreditsEarned = earned,
             graduationProgress = total.takeIf { it > 0 }?.let { (earned * 100.0 / it).coerceIn(0.0, 100.0) }
         )

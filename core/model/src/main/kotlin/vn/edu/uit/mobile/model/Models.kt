@@ -37,7 +37,7 @@ data class Assignment(
     val files: List<CourseFile> = emptyList(),
     val accountId: String = ""
 )
-data class SubmissionStatus(val status: String, val modified: Long = 0, val files: List<CourseFile> = emptyList(), val grade: String = "", val requiresSubmission: Boolean? = null, val extensionDue: Long? = null) {
+data class SubmissionStatus(val status: String, val modified: Long = 0, val files: List<CourseFile> = emptyList(), val grade: String = "", val requiresSubmission: Boolean? = null, val extensionDue: Long? = null, val canSubmitNow: Boolean? = null) {
     val submitted: Boolean get() = status == "submitted"
 }
 data class Discussion(
@@ -119,6 +119,7 @@ data class StudentProfile(
     val trainingProgram: String = "",
     val avatarUrl: String = ""
 )
+data class GradeWeights(val process: Int?, val midterm: Int?, val practice: Int?, val final: Int?)
 data class CourseGradeRow(
     val courseCode: String,
     val courseName: String,
@@ -128,20 +129,28 @@ data class CourseGradeRow(
     val practiceScore: Double?,
     val finalScore: Double?,
     val totalScore: Double?,
-    val status: String
+    val status: String,
+    val attemptId: String? = null,
+    val weights: GradeWeights? = null,
+    val incompleteCredits: Boolean = false,
+    val invalidScore: Boolean = false
 )
 data class SemesterGradeSummary(
     val semesterName: String,
     val semesterGpa: Double?,
     val creditsAttempted: Int,
     val creditsEarned: Int,
-    val courses: List<CourseGradeRow>
+    val courses: List<CourseGradeRow>,
+    val year: String? = null,
+    val termKey: String? = null
 )
 data class AcademicTranscript(
     val semesters: List<SemesterGradeSummary> = emptyList(),
     val cumulativeGpa: Double? = null,
     val totalCreditsEarned: Int = 0,
-    val graduationProgress: Double? = null
+    val graduationProgress: Double? = null,
+    val overallGpa: Double? = null,
+    val attemptedCredits: Int? = null
 )
 enum class ScheduleKind { CLASS, CANCELED, MAKE_UP, EXAM, DEADLINE, EVENT }
 data class ScheduleEntry(
@@ -161,6 +170,9 @@ data class H5pSummary(val title: String, val library: String, val entries: List<
 data class DownloadedFile(val path: String, val sha256: String)
 data class DaaSearchSource(val accountId: String, val announcements: List<DaaAnnouncement>, val notices: List<ClassScheduleChangeNotice>)
 
+enum class StudentSection { GRADES, TIMETABLE, DEADLINES, TUITION }
+data class SectionSync(val lastSuccessAt: Long = 0, val failure: ServiceFailureKind? = null)
+
 data class PortalSnapshot(
     val courses: List<Course> = emptyList(),
     val timetable: List<DaaTimetableSlot> = emptyList(),
@@ -178,5 +190,6 @@ data class PortalSnapshot(
     val studentServices: StudentServicesSnapshot? = null,
     val portalLinked: Boolean = false,
     val daaSearchSources: List<DaaSearchSource> = emptyList(),
-    val calendarMonths: List<CalendarMonthSync> = emptyList()
+    val calendarMonths: List<CalendarMonthSync> = emptyList(),
+    val sectionSync: Map<StudentSection, SectionSync> = emptyMap()
 )

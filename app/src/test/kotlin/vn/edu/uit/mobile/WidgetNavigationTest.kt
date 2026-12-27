@@ -1,6 +1,8 @@
 package vn.edu.uit.mobile
 
+import android.Manifest
 import android.app.Application
+import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -21,8 +23,12 @@ import org.koin.core.context.stopKoin
 import org.koin.dsl.module
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import vn.edu.uit.mobile.daa.AnnouncementRemote
+import vn.edu.uit.mobile.data.AssignmentReminderNotifier
+import vn.edu.uit.mobile.data.LocalAnnouncementRepository
 import vn.edu.uit.mobile.data.LocalForumRepository
 import vn.edu.uit.mobile.data.LocalPracticeRepository
 import vn.edu.uit.mobile.data.StudyStorage
@@ -59,6 +65,21 @@ class WidgetNavigationTest {
             modules(
                 module {
                     single<PortalRepository> { repository }
+                    single<AnnouncementRepository> {
+                        LocalAnnouncementRepository(
+                            object : AnnouncementRemote {
+                                override suspend fun list(source: AnnouncementSource, page: Int) = AnnouncementPage(emptyList(), false)
+                                override suspend fun article(item: OfficialAnnouncement) = error("Unexpected announcement read")
+                                override suspend fun image(url: String): ByteArray = error("Unexpected image read")
+                            },
+                            object : StudyStorage {
+                                override fun read(key: String): String? = null
+                                override fun write(key: String, value: String) {}
+                                override fun remove(key: String) {}
+                                override fun removeAccount(accountId: String) = error("No account writes")
+                            }
+                        )
+                    }
                     single<ForumRepository> {
                         LocalForumRepository(
                             object : ForumTransport {
@@ -240,6 +261,56 @@ class WidgetNavigationTest {
             activity.newIntent(link("2026-11-26"))
             compose.onNodeWithContentDescription("Show schedule for 2026-11-26").assertIsSelected()
             assertNull(activity.get().intent.data)
+        } finally {
+            activity.pause().stop().destroy()
+        }
+    }
+
+    private fun reminderIntent(): Intent {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val account = Account("fixture", "https://courses.uit.edu.vn", 1, "Student", PortalType.MOODLE)
+        val course = Course(4, account.id, "SE114", "Mobile development")
+        val task = Assignment(1, course.id, 10, "Exercise", due = 1_800_000_000L, accountId = account.id)
+        assertTrue(AssignmentReminderNotifier(context).post(account, listOf(AssignmentReminderItem(course, task, task.due)), task.due - 3600))
+        val notification = context.getSystemService(NotificationManager::class.java).activeNotifications.single().notification
+        return shadowOf(notification.contentIntent).savedIntent
+    }
+
+    @Test fun notificationOpensDeadlineInboxOnColdLaunchAndIsConsumedOnce() {
+        val launch = reminderIntent()
+        var activity = Robolectric.buildActivity(MainActivity::class.java, launch).setup().visible()
+        try {
+            compose.onNodeWithText("Deadlines & inbox").assertIsDisplayed()
+            assertNull(activity.get().intent.data)
+            compose.onNodeWithText("Submitted (", substring = true).performClick()
+            val saved = Bundle()
+            activity.saveInstanceState(saved).pause().stop().destroy()
+            activity = Robolectric.buildActivity(MainActivity::class.java, launch).setup(saved).visible()
+            compose.onNodeWithText("Submitted (", substring = true).assertIsSelected()
+        } finally {
+            activity.pause().stop().destroy()
+        }
+    }
+
+    @Test fun reminderClosesAssistantAndAnnouncementsOnWarmDelivery() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        try {
+            val reminder = reminderIntent()
+            for ((button, tag) in listOf("Ask UIT Assistant" to "assistant-screen", "University announcements" to "announcements-list")) {
+                compose.onNodeWithText(button).performClick()
+                compose.onNodeWithTag(tag).assertIsDisplayed()
+                activity.newIntent(Intent(reminder))
+                compose.onNodeWithTag(tag).assertDoesNotExist()
+                compose.onNodeWithText("Deadlines & inbox").assertIsDisplayed()
+                compose.onNodeWithText("Upcoming (", substring = true).assertIsSelected()
+                assertNull(activity.get().intent.data)
+                compose.onNodeWithText("Today", substring = false).performClick()
+            }
+            compose.onNodeWithText("University announcements").performClick()
+            activity.newIntent(WidgetRoute("overdue").intent(activity.get()))
+            compose.onNodeWithText("Overdue (", substring = true).assertIsSelected()
+            compose.onNodeWithTag("announcements-list").assertDoesNotExist()
         } finally {
             activity.pause().stop().destroy()
         }

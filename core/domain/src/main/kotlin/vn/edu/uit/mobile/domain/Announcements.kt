@@ -12,13 +12,15 @@ enum class AnnouncementSource(val origin: String, val path: String, val label: S
     OEP("https://oep.uit.edu.vn", "/vi/thong-bao-chung", "OEP"),
     YOUTH("https://tuoitre.uit.edu.vn", "/", "Tuổi trẻ UIT"),
     RESEARCH("https://khcn.uit.edu.vn", "/thong-bao", "KHCN"),
-    FACULTY_IS("https://httt.uit.edu.vn", "/category/thong-bao-hoc-vu/", "Khoa HTTT");
+    FACULTY_IS("https://httt.uit.edu.vn", "/category/thong-bao-hoc-vu/", "Khoa HTTT"),
+    UIT_NEWS("https://www.uit.edu.vn", "/thong-tin-thong-bao", "UIT");
 
     fun page(index: Int): String {
         require(index in 0..100)
         if (index == 0) return origin + path
         return when (this) {
             PORTAL -> "$origin$path&page=${index + 1}"
+            UIT_NEWS -> "$origin$path?page=${index + 1}"
             CTSV -> "$origin/node?page=$index"
             FACULTY_IS -> "$origin${path}page/${index + 1}/"
             else -> "$origin$path?page=$index"
@@ -41,7 +43,9 @@ data class OfficialAnnouncement(
     val saved: Boolean = false,
     val reminderAt: Long = 0,
     val reminderDelivered: Boolean = false,
-    val changed: Boolean = false
+    val changed: Boolean = false,
+    // null uses the ordinary cached revision. Empty means discovery preceded the first feed observation.
+    val revisionBeforeDiscovery: String? = null
 ) {
     val revision: String = announcementHash("$title\n$publishedDate\n$excerpt\n$bodyHtml")
     val unread: Boolean get() = readRevision != revision
@@ -78,6 +82,8 @@ interface AnnouncementRepository {
     suspend fun configure(source: AnnouncementSource, enabled: Boolean)
     suspend fun alerts(enabled: Boolean)
     suspend fun open(url: String): AnnouncementDocument
+    suspend fun discover(source: AnnouncementSource, page: Int, terms: List<CampusTerm> = emptyList()): AnnouncementPage = error("Source discovery unavailable")
+    suspend fun readDiscovered(item: OfficialAnnouncement): AnnouncementDocument = open(item.url)
     suspend fun markRead(url: String, revision: String? = null)
     suspend fun save(url: String, saved: Boolean)
     suspend fun remind(url: String, at: Long)
@@ -98,6 +104,7 @@ object AnnouncementUrls {
     }.getOrNull()
     fun article(raw: String, source: AnnouncementSource): String? = safe(raw, source.origin)?.takeIf {
         val uri = URI(it)
+        if (source == AnnouncementSource.UIT_NEWS && !uri.rawPath.matches(Regex("/bai-viet/[a-zA-Z0-9_-]+"))) return@takeIf false
         uri.host == URI(source.origin).host && uri.rawQuery == null && uri.rawFragment == null && uri.path != "/" && !Regex("/(user|login|sinh-vien|api|wp-admin|sites|category)(/|$)").containsMatchIn(uri.path)
     }
     fun publicAsset(raw: String): Boolean = runCatching {

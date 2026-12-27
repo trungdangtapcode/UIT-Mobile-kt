@@ -50,9 +50,12 @@ fun AccountsScreen(viewModel: AccountsViewModel, onLogin: (String) -> Unit, dark
                 Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     IconTile(Icons.Outlined.Hub)
                     Text(stringResource(R.string.auth_connect_title), style = MaterialTheme.typography.titleLarge)
-                    Text(stringResource(R.string.auth_connect_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.auth_connect_body), style = MaterialTheme.typography.bodyMedium)
+                    PrivacyPolicyEntry()
                 }
             }
+        } else {
+            PrivacyPolicyEntry()
         }
         state.accounts.forEach { account ->
             Panel {

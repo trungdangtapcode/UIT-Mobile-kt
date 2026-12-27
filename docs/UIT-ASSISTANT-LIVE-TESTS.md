@@ -9,11 +9,19 @@ synthetic screenshots. Deadline and GPA questions require the tester's own
 authorized records; no personal deadlines, grades, bank details or appointment
 statuses were read or invented when writing this document.
 
-**Status: source research completed; all 30 app acceptance cases NOT RUN.**
-Browsing an official source is not an app retrieval test. This document contains
-test inputs and human verification notes, not successful AI execution results.
-Some cases require capabilities planned in #90 or additional Moodle/grade-weight
-adapters. An honest unsupported response leaves that capability BLOCKED, not PASS.
+**Verification update, 2026-12-27 UTC.** The Kotlin app path found and quoted
+real sources for B01, U01 and U03 without an AI connection. A private read-only
+comparison checked the two reported GPA values and attempt coverage in G01.
+The [dated evaluation](research/ASSISTANT-DISCOVERY-EVALUATION.md) separates
+these observations from full acceptance of each question. The provider test
+stopped at authentication. The 30 end-to-end cases remain open until each has
+been run in the requested configuration.
+
+For public checks, create a workspace and enable online search. Select CTSV
+for B01. Select Portal and public Forum discovery for U01 and U03. For G01,
+open **My UIT data**, choose an account and grant transcript access. Look at
+the saved time and try a focused refresh if necessary. For D04, enable both
+the class timetable and Moodle deadlines.
 
 The guide and reference criteria are English. The owner-requested Vietnamese
 prompt table below supplies copyable localized test inputs for the same 30 cases,
@@ -26,8 +34,12 @@ citations.
 Use the matching case ID below to find the English verification criteria and
 source requirements later in this guide. Send only the question, without source
 URLs or answer notes. U02 follows U01; G04 and G05 follow the GPA target discussion.
-R01–R03 and R05 include setup instructions for the tester. These translations do
-not change the NOT RUN status or authorize access to another person's account.
+R01–R03 and R05 include setup instructions for the tester. A local routing
+check on 2026-12-27 sent B01–B08 and U01–U06 to the public question path
+and D01–D04 and G01–G06 to My UIT data. The check inspected the routing
+decision only, without network access. It exercised both D01 messages and
+the GPA follow-up sequence. An additional mixed personal-score and policy
+prompt was kept out of public storage and provider input.
 
 | Mã ca | Câu hỏi / thao tác kiểm thử tiếng Việt |
 | --- | --- |

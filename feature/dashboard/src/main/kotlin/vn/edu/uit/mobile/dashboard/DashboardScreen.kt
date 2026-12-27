@@ -69,7 +69,9 @@ fun DashboardContent(
     // Calendar submissions have their own queue. Assignment-only dates stay visible
     // in the agenda because their submission status is not supplied by the calendar.
     val entries = week.filter { dateText(it.start) == selectedDay && (it.kind != ScheduleKind.DEADLINE || it.key.startsWith("assignment:")) }
+    val agendaMotion = rememberPaneMotion(date) { before, after -> before.daysUntil(after).coerceIn(-1, 1) }
     val deadlines = snapshot.events.filter { it.deadline && it.needsAction && it.start <= now + 7 * 86400 }.sortedBy { it.start }
+    val missing = snapshot.calendarMonths.upcomingFailures(today)
     val connected = snapshot.updatedAt > 0
     var detail by remember { mutableStateOf<ScheduleEntry?>(null) }
     Box(Modifier.fillMaxSize()) {
@@ -111,9 +113,12 @@ fun DashboardContent(
                     }
                 }
             } else {
+                if (missing.isNotEmpty()) {
+                    item { CalendarSyncNotice(missing, enabled = !state.sync.syncing, onRetry = onRefresh) }
+                }
                 item { TeachingWeek(monday, date, today, week) { selectedDay = it.toString() } }
-                item { DailyAgenda(entries, now, onCourse, onSchedule) { detail = it } }
-                item { SubmissionQueue(deadlines, snapshot, now, onInbox) }
+                item { DailyAgenda(entries, now, onCourse, onSchedule, agendaMotion) { detail = it } }
+                item { SubmissionQueue(deadlines, snapshot, now, missing.isNotEmpty(), onInbox) }
                 item { ScheduleChanges(snapshot) }
                 item { CourseIndex(snapshot.courses, onCourse) }
                 item { Announcements(snapshot) }
@@ -140,7 +145,7 @@ fun DashboardContent(
 
 @Composable private fun TeachingWeek(monday: LocalDate, selected: LocalDate, today: LocalDate, entries: List<ScheduleEntry>, onSelect: (LocalDate) -> Unit) {
     Column {
-        Row(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().selectionBar(selected.dayOfWeek.isoDayNumber - 1, 7)) {
             repeat(7) { offset ->
                 val date = monday.plus(offset, DateTimeUnit.DAY)
                 val active = date == selected
@@ -167,17 +172,17 @@ fun DashboardContent(
                         color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.heightIn(min = 16.dp)
                     )
-                    Box(Modifier.fillMaxWidth().height(2.dp).background(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f)))
+                    Box(Modifier.fillMaxWidth().height(2.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f)))
                 }
             }
         }
     }
 }
 
-@Composable private fun DailyAgenda(entries: List<ScheduleEntry>, now: Long, onCourse: (Course) -> Unit, onSchedule: () -> Unit, onDetail: (ScheduleEntry) -> Unit) {
+@Composable private fun DailyAgenda(entries: List<ScheduleEntry>, now: Long, onCourse: (Course) -> Unit, onSchedule: () -> Unit, motion: Modifier, onDetail: (ScheduleEntry) -> Unit) {
     Panel(Modifier.fillMaxWidth().testTag("dashboard-agenda"), spacing = 0.dp) {
         SectionHeading(stringResource(R.string.dash_timetable), action = stringResource(R.string.dash_full_schedule), onAction = onSchedule)
-        if (entries.isEmpty()) Text(stringResource(R.string.dash_no_classes), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 16.dp))
+        if (entries.isEmpty()) Text(stringResource(R.string.dash_no_classes), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = motion.padding(vertical = 16.dp))
         entries.forEach { entry ->
             val current = entry.kind != ScheduleKind.CANCELED && entry.start <= now && entry.end > now
             val canceled = entry.kind == ScheduleKind.CANCELED
@@ -185,7 +190,7 @@ fun DashboardContent(
                 onClick = { if (entry.course != null && !canceled) onCourse(entry.course!!) else onDetail(entry) },
                 color = if (current) MaterialTheme.colorScheme.primary.copy(alpha = .055f) else Color.Transparent,
                 shape = TechnicalShapes.Field,
-                modifier = Modifier.fillMaxWidth()
+                modifier = motion.fillMaxWidth()
             ) {
                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -208,10 +213,10 @@ fun DashboardContent(
     }
 }
 
-@Composable private fun SubmissionQueue(events: List<CalendarEvent>, snapshot: PortalSnapshot, now: Long, onInbox: () -> Unit) {
+@Composable private fun SubmissionQueue(events: List<CalendarEvent>, snapshot: PortalSnapshot, now: Long, partial: Boolean, onInbox: () -> Unit) {
     Panel(Modifier.fillMaxWidth().testTag("dashboard-deadlines"), spacing = 0.dp) {
         SectionHeading(stringResource(R.string.dash_due_soon), action = stringResource(R.string.dash_view_all), onAction = onInbox)
-        if (events.isEmpty()) Text(stringResource(R.string.dash_no_submissions), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 16.dp))
+        if (events.isEmpty() && !partial) Text(stringResource(R.string.dash_no_submissions), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 16.dp))
         events.take(2).forEach { event ->
             Surface(onClick = onInbox, color = Color.Transparent) {
                 DeadlineCard(event, now, snapshot.courses.firstOrNull { it.id == event.courseId && it.accountId == event.accountId }?.shortname.orEmpty())
@@ -258,7 +263,11 @@ fun DashboardContent(
 
 @Composable private fun Announcements(snapshot: PortalSnapshot) {
     var expanded by remember { mutableStateOf<String?>(null) }
-    val stories = snapshot.courseNews.take(2).map { Triple(it.name, it.author.ifBlank { stringResource(R.string.dash_moodle) }, android.text.Html.fromHtml(it.bodyHtml, 0).toString()) } +
+    val stories = snapshot.courseNews.take(2).map { item ->
+        val source = item.author.ifBlank { stringResource(R.string.dash_moodle) }
+        val label = if (item.stale) stringResource(R.string.dash_cached_news, source) else source
+        Triple(item.name, label, android.text.Html.fromHtml(item.bodyHtml, 0).toString())
+    } +
         snapshot.announcements.take(2).map { Triple(it.title, stringResource(R.string.dash_academic_affairs), android.text.Html.fromHtml(it.bodyHtml, 0).toString()) }
     Panel(Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.dash_announcements), style = MaterialTheme.typography.titleMedium)

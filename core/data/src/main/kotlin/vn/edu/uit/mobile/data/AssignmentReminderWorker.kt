@@ -23,6 +23,18 @@ class RoomAssignmentReminderLedger(private val dao: UitDao) : AssignmentReminder
     override suspend fun reserve(accountId: String, at: Long) = dao.reserveDelivery(DeliveredAlert(assignmentReminderKey(accountId), at))
 }
 
+/** Quiz and calendar alerts share the deadline destination. Grouped assignments keep a per-account identity. */
+fun deadlineNotificationAction(context: Context, assignmentAccount: String? = null): PendingIntent? {
+    val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
+        action = Intent.ACTION_VIEW
+        data = Uri.parse("uit-mobile://widget/deadlines").buildUpon().apply {
+            if (assignmentAccount != null) appendQueryParameter("reminder", assignmentReminderKey(assignmentAccount))
+        }.build()
+        flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+    } ?: return null
+    return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+}
+
 class AssignmentReminderNotifier(private val context: Context) : AssignmentReminderSink {
     private val manager = context.getSystemService(NotificationManager::class.java)
     private fun localized(): Context {
@@ -40,12 +52,7 @@ class AssignmentReminderNotifier(private val context: Context) : AssignmentRemin
         if (items.isEmpty() || !available()) return false
         val localized = localized()
         val tag = assignmentReminderKey(account.id)
-        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
-            action = Intent.ACTION_VIEW
-            data = Uri.parse("uit-mobile://widget/deadlines").buildUpon().appendQueryParameter("reminder", tag).build()
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        } ?: return false
-        val pending = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val pending = deadlineNotificationAction(context, account.id) ?: return false
         val date = DateTimeFormatter.ofPattern("dd/MM HH:mm", Locale.forLanguageTag("vi")).withZone(ZoneId.of("Asia/Ho_Chi_Minh"))
         fun label(text: String, limit: Int) = text.replace('\n', ' ').replace('\r', ' ').take(limit)
         val lines = items.take(5).map { "${label(it.course.shortname, 80)} · ${label(it.assignment.name, 160)} · ${date.format(Instant.ofEpochSecond(it.due))}" }.toMutableList()

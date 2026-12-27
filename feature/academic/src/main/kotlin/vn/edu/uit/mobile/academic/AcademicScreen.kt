@@ -116,7 +116,10 @@ class AcademicViewModel(private val repository: PortalRepository) : BaseMviViewM
                     IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, stringResource(R.string.acad_refresh)) }
                 }
             }
-            item { GpaOverview(transcript) }
+            item {
+                GpaOverview(transcript)
+                if (transcript.semesterRowsMissing) SemesterCacheNotice(transcript.retainedRowsAt)
+            }
             item {
                 Panel {
                     SectionHeading(stringResource(R.string.acad_semester_performance), transcript.semesters.getOrNull(selected)?.let { stringResource(R.string.acad_semester_label, it.semesterName, it.semesterGpa?.let { gpa -> "%.2f".format(java.util.Locale.US, gpa) } ?: "—") } ?: stringResource(R.string.acad_semester_gpa))
@@ -141,7 +144,7 @@ class AcademicViewModel(private val repository: PortalRepository) : BaseMviViewM
                     }
                 }
             }
-            item { GpaPlanner(transcript) }
+            item { if (!transcript.semesterRowsMissing) GpaPlanner(transcript) }
             item { ExamPanel(snapshot.exams) }
             item {
                 Panel {
@@ -182,7 +185,7 @@ class AcademicViewModel(private val repository: PortalRepository) : BaseMviViewM
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(R.string.acad_credits_earned), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(if (transcript.semesters.isEmpty()) "—" else "${transcript.totalCreditsEarned}", style = MaterialTheme.typography.headlineMedium)
+                Text(if (transcript.semesterRowsMissing || transcript.semesters.isEmpty()) "—" else "${transcript.totalCreditsEarned}", style = MaterialTheme.typography.headlineMedium)
             }
         }
         transcript.graduationProgress?.let { progress ->

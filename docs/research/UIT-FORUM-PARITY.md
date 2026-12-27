@@ -88,7 +88,7 @@ it is not a complete inventory of every UIT plugin or account role.
 | F05 | Full search and exact matched replies; UIT observed | Partial: submitted query and post jump | Search scopes/filters/order, pagination, excerpts, Unicode and restricted-result handling match web |
 | F06 | Long topics and timeline; real 7,455-ID stream verified earlier | Partial: compact numbered jump, bounded windows and stale-window clearing on failed topic switch | Timeline/date navigation, gaps, edits/deletions during loading and stable scroll anchors across refresh |
 | F07 | Reply context/backlinks; fields exposed by UIT and upstream serializer | Partial: reply-parent and attributed quote targets; no inline reply expansion or return anchor | Open parent/child replies, return to the same position and preserve attribution |
-| F08 | Permalinks/share/navigation; mobile web observed | Partial: native topic links, visible guest/member post-link copy and source handoff | Exact post/slug/fragment targets, Android links/back stack, copy/share, inaccessible and legacy redirects |
+| F08 | Permalinks/share/navigation; mobile web observed | Partial: native topic links, guest/member post-link copy, source handoff, list position and focused return during navigation | Exact post/slug/fragment targets, Android links/back stack, copy/share, inaccessible and legacy redirects |
 | F09 | Topic summary, participants, statistics and suggested topics; upstream documented, UIT coverage incomplete | Partial: title/category/post count | Inventory actual UIT controls; preserve meaningful metadata, suggestions and return navigation |
 
 ### Content and media fidelity
@@ -166,7 +166,7 @@ does not replace server account state.
 | F41 | Chat: UIT setting enabled; [official chat behavior](https://meta.discourse.org/t/exploring-features-in-discourse-chat/239695) | Partial: existing channels/DMs and threads, latest/older history and explicit send; no new conversation/thread, message management or realtime yet | Separate channel/thread/DM model, permissions, history and reconnect; typing/read/send events are not safe research writes |
 | F42 | Live updates and notifications | Missing | Investigate UIT message-bus/event contracts, deduplication, edits/deletions, app backgrounding and battery; never equate blocked polling with verified real-time support |
 | F43 | Offline, stale data and recovery | Partial: bounded guest snapshots | Show age/coverage; distinguish stale content from current permission; no unauthorized replay of queued writes |
-| F44 | Accessibility and phone behavior | Partial: limited phone tests | TalkBack semantics, 360/390/412dp, larger text, contrast, image descriptions, IME, rotation/process death and scroll restoration |
+| F44 | Accessibility and phone behavior | Partial: list return, rapid Back and zero-duration checks on the host | TalkBack semantics, 360/390/412dp, larger text, contrast, image descriptions, IME, rotation/process death and scroll restoration |
 | F45 | Rate limits, payload limits and server changes | Partial: size bounds and retry states | Slow/unreliable networks, 429/5xx/expired sessions, schema drift and visible truncation; no silent fake success |
 | F46 | Broader UIT themes/plugins/custom navigation | Unverified beyond bounded inspection | Inventory authenticated mobile menus and actual content examples before declaring discovery complete |
 
@@ -303,3 +303,61 @@ post identity, authorship, coverage and retained versions. This is an AI reading
 capability, not completion of any missing account, mutation, synchronization or
 full-web-parity row. Original-post navigation uses explicit anonymous citation
 mode; assistant reads have no tracking or account-write capability.
+
+## 2026-12-27 · Topic arrival and return (F08, F44)
+
+Anonymous Android-sized requests to the [UIT Forum](https://forum.uit.edu.vn/)
+reported Discourse 2026.10.0-latest, revision `b81bee142d364526b432788251986871952b5ddb`.
+The guest transport retrieved [Latest](https://forum.uit.edu.vn/latest.json?page=0)
+at 10:46 UTC and [the InnoResearch topic](https://forum.uit.edu.vn/t/165458.json)
+at 10:48 UTC. The same captured responses went through the production parser
+and Compose feed and reader on both sides of the motion comparison.
+
+The reader animates only its incoming pane. The list owns the scroll position,
+search draft, filters and the row to refocus. Loading posts or images for the
+same topic leaves the motion target unchanged. Rapid Back during topic loading
+returned to the original visible row without a second load in the Compose test.
+
+Host review used Robolectric API 35 at 360, 390 and 412 dp. With a zero Compose
+duration scale the 390 dp feed and agenda reached their final frames immediately
+after composition. The schedule portion of the review used test data. Timing on
+a lower-end phone and TalkBack focus on a physical device still need confirmation.
+The return test also checks the origin row's Compose input focus. Input focus
+and accessibility focus are separate acceptance checks.
+
+## 2026-12-27 · Anonymous assistant discovery (F05, F08)
+
+The [discovery evaluation](ASSISTANT-DISCOVERY-EVALUATION.md) documents
+opt-in public Forum search. It uses the same anonymous Site / Discourse
+version recorded above. A fixed public phrase can locate a topic. Reading
+through this connector inspects the first post and up to two supported
+related public links. Pinned topic windows retain their prior behavior.
+
+At 12:33 UTC, anonymous mobile-browser HTML reads of [the gift notice](https://forum.uit.edu.vn/t/164929),
+[the examination clarification](https://forum.uit.edu.vn/t/164602) and
+[the research topic](https://forum.uit.edu.vn/t/165458) returned HTTP 200.
+The date endpoints, both locations and card requirement in the gift result
+matched the opening post. The health result preserved the external examination
+and electronic-record conditions. The research post title and subject matched
+the source used in the motion replay.
+
+This is a content comparison against mobile HTML. Full rendered-web parity,
+matched-reply discovery, nested media, historical versions, signed-in
+permission changes and accessibility on a handset remain separate tests.
+The assistant makes no account, tracking, draft, timing or notification calls
+to Forum.
+
+## PR #106 follow-up · Bounded search pagination (F05)
+
+On 2026-12-27 at 14:16 UTC, anonymous mobile-sized GETs to the
+[public scholarship search](https://forum.uit.edu.vn/search.json?q=h%E1%BB%8Dc%20b%E1%BB%95ng&page=1)
+and [page two](https://forum.uit.edu.vn/search.json?q=h%E1%BB%8Dc%20b%E1%BB%95ng&page=2)
+returned HTTP 200. The first response set `grouped_search_result.more_full_page_results`
+to true. The second page added 50 distinct topic IDs in that capture.
+At 14:30 UTC the public root still reported Discourse 2026.10.0-latest,
+revision `b81bee142d364526b432788251986871952b5ddb`. The upstream
+[search serializer](https://github.com/discourse/discourse/blob/main/app/serializers/grouped_search_result_serializer.rb)
+exposes this pagination field. The app follows the server flag without assuming
+a fixed page size. Selection remains limited to authorized public topics and
+uses only the opening post. These observations do not establish member search
+or matched-reply parity.

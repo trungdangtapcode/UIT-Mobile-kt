@@ -9,7 +9,7 @@
     <string name="as_action_error">This action could not finish. Review the selected workspace and try again.</string>
     <string name="as_dismiss">Dismiss</string>
     <string name="as_reset">Delete all assistant history</string>
-    <string name="as_intro">Ask about official UIT notices. Keep a workspace for each topic and inspect the sources behind every answer.</string>
+    <string name="as_intro">Choose UIT announcements and optionally search the public Forum. Online search can show excerpts without an AI connection. Your student records stay separate.</string>
     <string name="as_public_only">This workspace reads selected public university notices and explicitly attached public Forum posts. Personal records, course files, private topics and messages are excluded.</string>
     <string name="as_create">Create workspace</string>
     <string name="as_setup">Set up AI connection</string>

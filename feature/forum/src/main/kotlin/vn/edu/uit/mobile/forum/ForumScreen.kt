@@ -13,6 +13,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
@@ -131,14 +134,29 @@ import vn.edu.uit.mobile.feature.forum.R
     accountActions: ForumAccountActions? = null,
     onAssistant: (AssistantForumScope) -> Unit = {}
 ) {
-    val listState = rememberLazyListState()
-    LaunchedEffect(state.tab, state.filter, state.period, state.tag?.id, state.category?.id, state.query) { listState.scrollToItem(0) }
+    val listState = rememberSaveable(state.tab, state.filter, state.period, state.tag?.id, state.category?.id, state.query, saver = LazyListState.Saver) { LazyListState() }
+    var query by rememberSaveable(state.query) { mutableStateOf(state.query) }
+    var tagQuery by rememberSaveable { mutableStateOf("") }
+    var returnRow by rememberSaveable(state.tab, state.query, state.filter, state.period, state.tag?.id, state.category?.id) { mutableStateOf<Long?>(null) }
+    val motion = rememberPaneMotion(state.topic?.id) { _, next -> if (next == null) -1 else 1 }
+    val restoreFocus = remember { FocusRequester() }
+    LaunchedEffect(state.topic?.id, returnRow) {
+        if (state.topic == null && returnRow != null) {
+            withFrameNanos { }
+            if (listState.layoutInfo.visibleItemsInfo.any { it.key == returnRow }) restoreFocus.requestFocus()
+            returnRow = null
+        }
+    }
+    fun rowFocus(id: Long): Modifier {
+        val row = if (id == returnRow) Modifier.focusRequester(restoreFocus) else Modifier
+        return row.focusProperties { canFocus = true }
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(if (state.topic == null) R.string.f_close else R.string.f_back)) }
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.f_title), style = MaterialTheme.typography.titleLarge)
-                Text("forum.uit.edu.vn", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Text(ForumLimits.ORIGIN.removePrefix("https://"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             }
             accountActions?.let { actions -> IconButton(onClick = actions.account, enabled = !state.accountBusy && !state.commandBusy) { Icon(Icons.Outlined.Person, stringResource(R.string.f_account)) } }
             IconButton(enabled = !state.loading && !state.commandBusy, onClick = {
@@ -170,10 +188,10 @@ import vn.edu.uit.mobile.feature.forum.R
         if (state.offline && state.fetchedAt > 0) Text(stringResource(R.string.f_cached, date(state.fetchedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
         val topic = state.topic
         if (topic != null) {
-            ForumReader(state, onTopic, onSave, onWindow, onPosition, onLink, imageLoader, onBrowser, onHistory, accountActions, onAssistant)
+            Column(Modifier.weight(1f).fillMaxWidth().then(motion), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ForumReader(state, onTopic, onSave, onWindow, onPosition, onLink, imageLoader, onBrowser, onHistory, accountActions, onAssistant)
+            }
         } else {
-            var query by rememberSaveable { mutableStateOf(state.query) }
-            var tagQuery by rememberSaveable { mutableStateOf("") }
             if (state.tab == ForumTab.LATEST && state.category == null) ForumFeedControls(state, onDiscover)
             if (state.tab == ForumTab.TAGS) {
                 OutlinedTextField(tagQuery, { tagQuery = it.take(200) }, Modifier.fillMaxWidth().testTag("forum-tag-query"), label = { Text(stringResource(R.string.f_find_tag)) }, singleLine = true, shape = TechnicalShapes.Control)
@@ -186,7 +204,7 @@ import vn.edu.uit.mobile.feature.forum.R
                     Button(onClick = { onSearch(query, false) }, enabled = query.isNotBlank() && !state.loading, shape = TechnicalShapes.Control) { Text(stringResource(R.string.f_search)) }
                 }
             }
-            LazyColumn(Modifier.weight(1f).testTag("forum-list"), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
+            LazyColumn(Modifier.weight(1f).then(motion).testTag("forum-list"), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
                 when (state.tab) {
                     ForumTab.TAGS -> {
                         val tags = state.tags.filter { it.name.contains(tagQuery.trim(), ignoreCase = true) }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
@@ -215,7 +233,10 @@ import vn.edu.uit.mobile.feature.forum.R
                         if (state.local.saved.isEmpty()) item { EmptyForum() }
                         items(state.local.saved, key = { it.id }) { t ->
                             val position = state.local.positions.firstOrNull { it.topic.id == t.id }
-                            TopicRow(t, state.categories, true, { onTopic(t.id, position?.postNumber ?: 1, position?.offsetDp ?: 0) }, { onSave(t) })
+                            TopicRow(t, state.categories, true, {
+                                returnRow = t.id
+                                onTopic(t.id, position?.postNumber ?: 1, position?.offsetDp ?: 0)
+                            }, { onSave(t) }, rowFocus(t.id))
                             state.local.savedAt[t.id]?.let { at -> Text(stringResource(R.string.f_saved_on, date(at)), Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                         item { TextButton(onClick = onClear, Modifier.testTag("forum-clear")) { Text(stringResource(R.string.f_clear)) } }
@@ -223,7 +244,12 @@ import vn.edu.uit.mobile.feature.forum.R
                     ForumTab.SEARCH -> {
                         if (state.hits.isEmpty() && state.query.isNotBlank() && !state.loading) item { EmptyForum() }
                         items(state.hits, key = { it.id }) { hit ->
-                            Column(Modifier.fillMaxWidth().clickable { onTopic(hit.topic.id, hit.postNumber, 0) }.padding(vertical = 16.dp)) {
+                            Column(
+                                rowFocus(hit.id).fillMaxWidth().clickable {
+                                    returnRow = hit.id
+                                    onTopic(hit.topic.id, hit.postNumber, 0)
+                                }.padding(vertical = 16.dp)
+                            ) {
                                 Text(hit.topic.title, style = MaterialTheme.typography.titleMedium)
                                 Text(stringResource(R.string.f_post, hit.postNumber), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                 Text(hit.excerpt, style = MaterialTheme.typography.bodyMedium)
@@ -241,7 +267,12 @@ import vn.edu.uit.mobile.feature.forum.R
                             }
                         }
                         if (state.topics.isEmpty() && !state.loading) item { EmptyForum() }
-                        items(state.topics, key = { it.id }) { t -> TopicRow(t, state.categories, state.local.saved.any { it.id == t.id }, { onTopic(t.id, 1, 0) }, { onSave(t) }) }
+                        items(state.topics, key = { it.id }) { t ->
+                            TopicRow(t, state.categories, state.local.saved.any { it.id == t.id }, {
+                                returnRow = t.id
+                                onTopic(t.id, 1, 0)
+                            }, { onSave(t) }, rowFocus(t.id))
+                        }
                     }
                 }
                 if (state.more && state.tab in listOf(ForumTab.LATEST, ForumTab.SEARCH)) item { OutlinedButton(onClick = { if (state.tab == ForumTab.SEARCH) onSearch(state.query, true) else onLatest(state.category, true) }, enabled = !state.loading, modifier = Modifier.fillMaxWidth(), shape = TechnicalShapes.Control) { Text(stringResource(R.string.f_more)) } }
@@ -250,9 +281,9 @@ import vn.edu.uit.mobile.feature.forum.R
     }
 }
 
-@Composable private fun TopicRow(topic: ForumTopic, categories: List<ForumCategory>, saved: Boolean, onOpen: () -> Unit, onSave: () -> Unit) {
+@Composable private fun TopicRow(topic: ForumTopic, categories: List<ForumCategory>, saved: Boolean, onOpen: () -> Unit, onSave: () -> Unit, focus: Modifier) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
-        Column(Modifier.weight(1f).clickable(onClick = onOpen).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(focus.weight(1f).clickable(onClick = onOpen).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             categories.firstOrNull { it.id == topic.categoryId }?.let { Text(it.name, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium) }
             Text(topic.title, style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -33,13 +33,14 @@ import vn.edu.uit.mobile.domain.*
 import vn.edu.uit.mobile.feature.dashboard.R
 
 @Composable
-fun AssistantScreen(vm: AssistantViewModel, onBack: () -> Unit, initialUrl: String? = null, initialForum: AssistantForumScope? = null, uma: UmaViewModel? = null, onUmaLogin: () -> Unit = {}, onOriginal: (String) -> Unit = {}) {
+fun AssistantScreen(vm: AssistantViewModel, onBack: () -> Unit, initialUrl: String? = null, initialForum: AssistantForumScope? = null, uma: UmaViewModel? = null, onUmaLogin: () -> Unit = {}, studentChat: StudentChatViewModel? = null, onAccounts: () -> Unit = {}, onOriginal: (String) -> Unit = {}) {
     var showUma by rememberSaveable { mutableStateOf(false) }
     if (showUma && uma != null) {
         UmaScreen(uma, { showUma = false }, onUmaLogin)
         return
     }
     val state by vm.state.collectAsStateWithLifecycle()
+    var showPersonal by rememberSaveable { mutableStateOf(false) }
     var restored by rememberSaveable { mutableStateOf<String?>(null) }
     var seeded by rememberSaveable(initialUrl, initialForum) { mutableStateOf(false) }
     LaunchedEffect(initialUrl, initialForum) {
@@ -63,6 +64,10 @@ fun AssistantScreen(vm: AssistantViewModel, onBack: () -> Unit, initialUrl: Stri
             onBack()
         }
     }
+    if (showPersonal && studentChat != null) {
+        StudentChatScreen(studentChat, { showPersonal = false }, onAccounts)
+        return
+    }
     BackHandler { back() }
     AssistantContent(
         state, onBack = ::back, onSelect = vm::select, onCreate = vm::create, onRename = vm::rename,
@@ -71,10 +76,18 @@ fun AssistantScreen(vm: AssistantViewModel, onBack: () -> Unit, initialUrl: Stri
             vm.delete(it)
         }, onClear = {
             restored = null
+            studentChat?.revoke()
             vm.clear()
         },
-        onAsk = { vm.ask(it, language) }, onStop = vm::stop, onDismiss = vm::dismiss,
-        onRefresh = vm::refresh, onConfigure = vm::configure, onDisconnect = vm::disconnect,
+        onAsk = { vm.ask(it, language) }, onSearchOnly = { vm.ask(it, language, searchOnly = true) }, onStop = vm::stop, onDismiss = vm::dismiss,
+        onPersonal = studentChat?.let { local ->
+            { prompt ->
+                vm.stop()
+                showPersonal = true
+                if (!prompt.isNullOrBlank()) local.ask(prompt)
+            }
+        },
+        onRefresh = vm::refresh, onEnableSource = vm::enableSource, onConfigure = vm::configure, onDisconnect = vm::disconnect,
         onChecklist = vm::checklist, onOriginal = onOriginal, onRecheckForum = vm::recheckForum, onDeleteTurn = vm::deleteTurn,
         onUma = if (uma == null) {
             null
@@ -103,7 +116,10 @@ fun AssistantContent(
     onOriginal: (String) -> Unit = {},
     onRecheckForum: (String) -> Unit = {},
     onDeleteTurn: (String) -> Unit = {},
-    onUma: (() -> Unit)? = null
+    onUma: (() -> Unit)? = null,
+    onPersonal: ((String?) -> Unit)? = null,
+    onEnableSource: ((AnnouncementSource) -> Unit)? = null,
+    onSearchOnly: ((String) -> Unit)? = null
 ) {
     val workspace = state.library.workspaces.find { it.id == state.selected }
     var create by rememberSaveable { mutableStateOf(false) }
@@ -112,7 +128,11 @@ fun AssistantContent(
     var rename by rememberSaveable(workspace?.id) { mutableStateOf(false) }
     var deletion by rememberSaveable { mutableStateOf<String?>(null) }
     var reset by rememberSaveable { mutableStateOf(false) }
-    var question by rememberSaveable(workspace?.id) { mutableStateOf("") }
+    var question by remember(workspace?.id) { mutableStateOf("") }
+    val localQuestion = onPersonal != null &&
+        remember(question) {
+            question.isNotBlank() && StudentQuestions.routedPrivately(question)
+        }
     var reference by remember { mutableStateOf<Pair<AssistantEvidence, AssistantReference>?>(null) }
     var checklistTurn by remember { mutableStateOf<AssistantTurn?>(null) }
     var deletionTurn by remember { mutableStateOf<String?>(null) }
@@ -121,9 +141,19 @@ fun AssistantContent(
     val coroutine = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
     val frozenNow = remember { kotlinx.datetime.Clock.System.now().epochSeconds }
+    val latest = workspace?.turns?.lastOrNull()
+    val hidden = remember(workspace?.turns) {
+        workspace?.turns.orEmpty().filter { StudentQuestions.sensitive(it.question) }.mapTo(mutableSetOf()) { it.id }
+    }
+    val questionMotion = key(workspace?.id) {
+        rememberPaneMotion(latest?.id, vertical = true) { _, id -> if (id != null && latest?.status == AssistantTurnStatus.RUNNING) 1 else 0 }
+    }
+    val answerMotion = key(workspace?.id, latest?.id) {
+        rememberPaneMotion(latest?.status, vertical = true) { from, _ -> if (from == AssistantTurnStatus.RUNNING) 1 else 0 }
+    }
     // Follow a newly submitted question, not every token or the end of a long answer.
     LaunchedEffect(workspace?.id, workspace?.turns?.size) {
-        if (workspace != null && workspace.turns.isNotEmpty()) scroll.animateScrollToItem(assistantQuestionIndex(workspace))
+        if (workspace != null && workspace.turns.isNotEmpty()) scroll.animateScrollToItem(assistantQuestionIndex(workspace, hidden))
     }
     Column(Modifier.fillMaxSize().testTag("assistant-screen")) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -221,7 +251,9 @@ fun AssistantContent(
                     Icon(Icons.Outlined.Source, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton({ context = true }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) {
                         Text(
-                            if (workspace.scope.forum != null && workspace.scope.sources.isEmpty()) {
+                            if (workspace.scope.online) {
+                                stringResource(if (workspace.scope.discoverForum) R.string.as_public_forum else R.string.as_public_search)
+                            } else if (workspace.scope.forum != null && workspace.scope.sources.isEmpty()) {
                                 stringResource(R.string.as_forum_only)
                             } else if (workspace.scope.forum != null) {
                                 stringResource(R.string.as_forum_context, workspace.scope.sources.size)
@@ -240,6 +272,25 @@ fun AssistantContent(
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("assistant-content"), state = scroll, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (workspace == null) {
+                if (onPersonal != null) {
+                    item {
+                        Surface(
+                            onClick = { onPersonal(null) },
+                            modifier = Modifier.fillMaxWidth().testTag("assistant-my-uit"),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = TechnicalShapes.Panel
+                        ) {
+                            Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.Lock, null, tint = MaterialTheme.colorScheme.primary)
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(stringResource(R.string.student_data), style = MaterialTheme.typography.titleMedium)
+                                    Text(stringResource(R.string.student_intro), style = MaterialTheme.typography.bodyMedium)
+                                }
+                                Icon(Icons.Outlined.ChevronRight, null)
+                            }
+                        }
+                    }
+                }
                 if (onUma != null) {
                     item {
                         Panel(Modifier.fillMaxWidth()) {
@@ -251,9 +302,10 @@ fun AssistantContent(
                     }
                 }
                 item {
-                    Text(stringResource(R.string.as_intro), style = MaterialTheme.typography.bodyLarge)
-                    Spacer(Modifier.height(12.dp))
-                    Text(stringResource(R.string.as_public_only), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.student_public_sources), style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Text(stringResource(R.string.as_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
                     Button({ create = true }, Modifier.fillMaxWidth(), enabled = !state.library.storageFailed && state.library.workspaces.size < AssistantRules.WORKSPACES, shape = TechnicalShapes.Control) { Text(stringResource(R.string.as_create)) }
                     ChatGptUsage(state.connection)
                     if (!state.connection.configured) TextButton({ settings = true }) { Text(stringResource(R.string.as_setup)) }
@@ -262,7 +314,7 @@ fun AssistantContent(
                 items(state.library.workspaces, key = { it.id }) { saved ->
                     Panel(Modifier.fillMaxWidth()) {
                         Text(saved.name, style = MaterialTheme.typography.titleMedium)
-                        Text((saved.scope.sources.map { it.label } + listOfNotNull(saved.scope.forum?.let { "UIT Forum" })).joinToString(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        Text((saved.scope.sources.map { it.label } + listOfNotNull("UIT Forum".takeIf { saved.scope.discoverForum || saved.scope.forum != null })).joinToString(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                         Text(stringResource(R.string.as_turn_count, saved.turns.size), style = MaterialTheme.typography.bodySmall)
                         Row {
                             TextButton({ onSelect(saved.id) }) { Text(stringResource(R.string.as_open)) }
@@ -277,8 +329,8 @@ fun AssistantContent(
                         Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             UitEmblem(Modifier.size(40.dp))
                             Text(stringResource(R.string.as_chat_welcome), style = MaterialTheme.typography.headlineSmall)
-                            Text(stringResource(R.string.as_empty_chat), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(stringResource(R.string.as_chat_scope_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(if (workspace.scope.online) R.string.as_discovery_prompt else R.string.as_empty_chat), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(if (workspace.scope.online) R.string.as_public_online_help else R.string.as_chat_scope_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (workspace.scope.forum != null) {
                                 val digest = stringResource(R.string.as_forum_digest_question)
                                 OutlinedButton({ question = digest }, enabled = !state.busy, shape = TechnicalShapes.Control) { Text(stringResource(R.string.as_forum_digest)) }
@@ -290,8 +342,20 @@ fun AssistantContent(
                     }
                 }
                 workspace.turns.forEach { turn ->
+                    if (turn.id in hidden) {
+                        item(key = "${turn.id}-private") {
+                            Column(Modifier.fillMaxWidth().testTag("assistant-hidden-turn")) {
+                                Text(stringResource(R.string.as_private_history), style = MaterialTheme.typography.bodyMedium)
+                                TextButton({ deletionTurn = turn.id }, enabled = !state.busy && turn.status != AssistantTurnStatus.RUNNING) {
+                                    Text(stringResource(R.string.as_delete_answer))
+                                }
+                            }
+                        }
+                        return@forEach
+                    }
                     item(key = "${turn.id}-question") {
-                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
+                        val motion = if (turn.id == latest?.id) questionMotion else Modifier
+                        Row(motion.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
                             Surface(Modifier.fillMaxWidth(.88f).testTag("assistant-user-${turn.id}"), shape = TechnicalShapes.Panel, color = MaterialTheme.colorScheme.primaryContainer) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(stringResource(R.string.as_you), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = .7f))
@@ -308,21 +372,51 @@ fun AssistantContent(
                                 if (turn.status == AssistantTurnStatus.COMPLETE && turn.model.isNotBlank()) Text(turn.model, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             turn.forumCoverage?.let { ForumCoverageText(it) }
+                            turn.discovery?.let { DiscoverySummary(it, turn.model.isBlank()) }
                         }
                     }
                     if (turn.status == AssistantTurnStatus.COMPLETE) {
                         val refs = turn.facts.flatMap { it.references }.distinct()
                         turn.facts.forEachIndexed { index, fact ->
                             item(key = "${turn.id}-fact-$index") {
-                                Column(Modifier.fillMaxWidth().testTag("assistant-answer-${turn.id}-$index"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                val motion = if (turn.id == latest?.id) answerMotion else Modifier
+                                Column(motion.fillMaxWidth().testTag("assistant-answer-${turn.id}-$index"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    val original = fact.references.singleOrNull()?.takeIf { turn.model.isBlank() && turn.discovery != null }
+                                    val previous = turn.facts.getOrNull(index - 1)?.references?.singleOrNull()?.evidenceId
+                                    if (original != null && previous != original.evidenceId) {
+                                        turn.evidence.find { it.id == original.evidenceId }?.let { source ->
+                                            TextButton(
+                                                { reference = source to original },
+                                                Modifier.fillMaxWidth().testTag("assistant-excerpt-${turn.id}-$index"),
+                                                contentPadding = PaddingValues(0.dp),
+                                                shape = TechnicalShapes.Control
+                                            ) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(source.title, style = MaterialTheme.typography.titleSmall)
+                                                    Text("${source.sourceLabel} · ${asSourceTime(source.publishedDate)}", style = MaterialTheme.typography.labelMedium)
+                                                    if (source.offline) Text(stringResource(R.string.as_saved_excerpt), color = MaterialTheme.colorScheme.tertiary)
+                                                }
+                                                Icon(Icons.Outlined.ChevronRight, stringResource(R.string.as_coverage))
+                                            }
+                                        }
+                                    }
                                     if (fact.kind != AssistantFactKind.FACT) Text(stringResource(if (fact.kind == AssistantFactKind.SUGGESTION) R.string.as_suggestion else R.string.as_unknown), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
                                     val numbers = fact.references.map { refs.indexOf(it) + 1 }.joinToString(", ")
-                                    Text(fact.text + if (numbers.isEmpty()) "" else "  [$numbers]", style = MaterialTheme.typography.bodyLarge)
+                                    val label = if (turn.discovery != null && turn.model.isBlank() && fact.kind == AssistantFactKind.UNKNOWN) {
+                                        stringResource(R.string.as_no_excerpt)
+                                    } else {
+                                        fact.text
+                                    }
+                                    Text(label + if (numbers.isEmpty()) "" else "  [$numbers]", style = MaterialTheme.typography.bodyLarge)
                                 }
                             }
                         }
                         item(key = "${turn.id}-actions") {
-                            AssistantReplyActions(turn, state, frozenNow, refs, onReference = { reference = it }, onCoverage = { context = true }, onCopy = { coroutine.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("UIT Assistant", turn.facts.joinToString("\n\n") { it.text }))) } }, onChecklist = { checklistTurn = turn }, onCheck = { items -> onChecklist(workspace.id, turn.id, items) }, onRecheck = { onRecheckForum(turn.id) }, onReuse = { question = turn.question }, onDelete = { deletionTurn = turn.id })
+                            val unavailable = stringResource(R.string.as_no_excerpt)
+                            val copyText = turn.facts.joinToString("\n\n") { fact ->
+                                if (turn.discovery != null && turn.model.isBlank() && fact.kind == AssistantFactKind.UNKNOWN) unavailable else fact.text
+                            }
+                            AssistantReplyActions(turn, state, frozenNow, refs, onReference = { reference = it }, onCoverage = { context = true }, onCopy = { coroutine.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("UIT Assistant", copyText))) } }, onChecklist = { checklistTurn = turn }, onCheck = { items -> onChecklist(workspace.id, turn.id, items) }, onRecheck = { onRecheckForum(turn.id) }, onReuse = { question = turn.question }, onDelete = { deletionTurn = turn.id })
                         }
                     } else {
                         item(key = "${turn.id}-status") {
@@ -342,6 +436,13 @@ fun AssistantContent(
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                                 if (turn.status != AssistantTurnStatus.RUNNING) TextButton({ question = turn.question }) { Text(stringResource(R.string.as_reuse)) }
+                                if (turn.status == AssistantTurnStatus.FAILED && workspace.scope.online && onSearchOnly != null && turn.id == latest?.id && !StudentQuestions.routedPrivately(turn.question)) {
+                                    TextButton(
+                                        { onSearchOnly(turn.question) },
+                                        Modifier.testTag("assistant-retry-excerpts"),
+                                        enabled = !state.busy && workspace.turns.size < AssistantRules.TURNS
+                                    ) { Text(stringResource(R.string.as_without_ai)) }
+                                }
                             }
                         }
                     }
@@ -359,21 +460,40 @@ fun AssistantContent(
             }
             Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (!state.connection.configured) TextButton({ settings = true }, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.as_setup)) }
+                    if (localQuestion) {
+                        Text(stringResource(R.string.student_data) + " · " + stringResource(R.string.student_private), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    } else if (!state.connection.configured && workspace.scope.online) {
+                        if (workspace.turns.isEmpty()) Text(stringResource(R.string.as_search_only), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else if (!state.connection.configured) {
+                        TextButton({ settings = true }, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.as_setup)) }
+                    } else if (workspace.scope.online && onSearchOnly != null && question.isNotBlank() && !state.busy) {
+                        TextButton({
+                            onSearchOnly(question)
+                            question = ""
+                        }, Modifier.testTag("assistant-excerpts"), enabled = workspace.turns.size < AssistantRules.TURNS, contentPadding = PaddingValues(0.dp)) {
+                            Icon(Icons.Outlined.Search, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.as_without_ai))
+                        }
+                    }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(question, { question = it.take(1200) }, Modifier.weight(1f).testTag("assistant-question"), placeholder = { Text(stringResource(R.string.as_question)) }, shape = TechnicalShapes.Field, maxLines = 4)
                         FilledIconButton({
                             if (state.busy) {
                                 onStop()
                             } else {
-                                onAsk(question)
+                                when {
+                                    localQuestion -> onPersonal?.invoke(question)
+                                    workspace.scope.online && !state.connection.configured && onSearchOnly != null -> onSearchOnly(question)
+                                    else -> onAsk(question)
+                                }
                                 question = ""
                             }
-                        }, Modifier.size(56.dp).testTag("assistant-send"), enabled = state.busy || (state.connection.configured && question.isNotBlank() && workspace.turns.size < AssistantRules.TURNS), shape = TechnicalShapes.Control) {
+                        }, Modifier.size(56.dp).testTag("assistant-send"), enabled = state.busy || localQuestion || ((state.connection.configured || workspace.scope.online) && question.isNotBlank() && workspace.turns.size < AssistantRules.TURNS), shape = TechnicalShapes.Control) {
                             Icon(if (state.busy) Icons.Outlined.Stop else Icons.Outlined.ArrowUpward, stringResource(if (state.busy) R.string.as_stop else R.string.as_send))
                         }
                     }
-                    Text(stringResource(R.string.as_composer_note), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(if (workspace.scope.online && !state.connection.configured) R.string.as_excerpt_caution else R.string.as_composer_note), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -388,7 +508,7 @@ fun AssistantContent(
         }, dismissButton = { TextButton({ deletionTurn = null }) { Text(stringResource(R.string.as_cancel)) } })
     }
     if (create) {
-        WorkspaceDialog(state.notices, { create = false }, onCreate = { name, scope ->
+        WorkspaceDialog(state.notices, state.connection.configured, onEnableSource, { create = false }, onCreate = { name, scope ->
             create = false
             onCreate(name, scope)
         })
@@ -416,8 +536,15 @@ fun AssistantContent(
     if (context && workspace != null) {
         AssistantDialog({ context = false }) {
             Text(stringResource(R.string.as_context), style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.as_public_only))
-            Text(stringResource(R.string.as_send_disclosure))
+            if (onPersonal != null) {
+                OutlinedButton({
+                    context = false
+                    onPersonal(null)
+                }, shape = TechnicalShapes.Control) { Text(stringResource(R.string.student_data)) }
+            }
+            Text(stringResource(if (workspace.scope.online) R.string.as_public_online_help else R.string.as_public_only))
+            Text(stringResource(if (workspace.scope.online && !state.connection.configured) R.string.as_search_privacy else R.string.as_send_disclosure))
+            if (workspace.scope.online && AnnouncementSource.CTSV in workspace.scope.sources) Text(stringResource(R.string.as_ctsv_search), style = MaterialTheme.typography.bodySmall)
             workspace.scope.forum?.let { ForumScopeText(it) }
             workspace.scope.sources.forEach { source ->
                 val value = state.notices.sources.getValue(source)
@@ -427,7 +554,8 @@ fun AssistantContent(
             val items = state.notices.items.filter { it.source in workspace.scope.sources && (workspace.scope.urls.isEmpty() || it.url in workspace.scope.urls) }
             if (workspace.scope.sources.isNotEmpty()) Text(stringResource(R.string.as_cache_count, items.size), style = MaterialTheme.typography.bodyMedium)
             items.sortedByDescending { it.publishedDate }.take(12).forEach { item -> Text(item.title, style = MaterialTheme.typography.bodySmall) }
-            Text(stringResource(R.string.as_coverage_help))
+            if (workspace.scope.discoverForum) Text(stringResource(R.string.as_discovery_forum_help))
+            if (!workspace.scope.online) Text(stringResource(R.string.as_coverage_help))
             if (workspace.scope.sources.isNotEmpty()) TextButton(onRefresh, enabled = !state.busy) { Text(stringResource(R.string.as_refresh_sources)) }
             TextButton({ context = false }) { Text(stringResource(R.string.as_close)) }
         }
@@ -444,7 +572,7 @@ fun AssistantContent(
             }
             Text(stringResource(R.string.as_evidence_version, source.version.take(12), asTime(source.fetchedAt), ref.paragraph + 1), style = MaterialTheme.typography.bodySmall)
             Text(ref.quote, style = MaterialTheme.typography.titleMedium)
-            Text(source.paragraphs.getOrNull(ref.paragraph).orEmpty(), style = MaterialTheme.typography.bodyLarge)
+            source.paragraphs.getOrNull(ref.paragraph)?.takeIf { it != ref.quote }?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
             Text(stringResource(R.string.as_quote_limits), style = MaterialTheme.typography.bodySmall)
             TextButton({
                 reference = null
@@ -494,9 +622,11 @@ fun AssistantContent(
     }
 }
 
-@Composable private fun WorkspaceDialog(inbox: AnnouncementInbox, onDismiss: () -> Unit, onCreate: (String, AssistantScope) -> Unit) {
+@Composable private fun WorkspaceDialog(inbox: AnnouncementInbox, configured: Boolean, onEnableSource: ((AnnouncementSource) -> Unit)?, onDismiss: () -> Unit, onCreate: (String, AssistantScope) -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     var includeForum by rememberSaveable { mutableStateOf(false) }
+    var online by rememberSaveable { mutableStateOf(false) }
+    var discoverForum by rememberSaveable { mutableStateOf(false) }
     var forumUrl by rememberSaveable { mutableStateOf("") }
     var start by rememberSaveable { mutableStateOf("1") }
     var count by rememberSaveable { mutableStateOf("20") }
@@ -507,18 +637,46 @@ fun AssistantContent(
         Text(stringResource(R.string.as_create), style = MaterialTheme.typography.titleLarge)
         OutlinedTextField(name, { name = it.take(80) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.as_name)) }, shape = TechnicalShapes.Field, singleLine = true)
         Text(stringResource(R.string.as_scope))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(online, { online = it }, Modifier.testTag("assistant-online"), enabled = !includeForum)
+            Text(stringResource(R.string.as_public_search))
+        }
+        if (online) {
+            Text(stringResource(R.string.as_public_online_help), style = MaterialTheme.typography.bodySmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(discoverForum, { discoverForum = it }, Modifier.testTag("assistant-discover-forum"))
+                Text(stringResource(R.string.as_discovery_forum))
+            }
+            if (discoverForum) Text(stringResource(R.string.as_discovery_forum_help), style = MaterialTheme.typography.bodySmall)
+        }
         AnnouncementSource.entries.forEach { source ->
             val enabled = inbox.sources.getValue(source).enabled
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(source.name in sources, { checked -> sources = if (checked) sources + source.name else sources - source.name }, enabled = enabled)
+                Checkbox(source.name in sources, { checked -> sources = if (checked) sources + source.name else sources - source.name }, Modifier.testTag("assistant-source-${source.name}"), enabled = enabled)
                 Column(Modifier.weight(1f)) {
                     Text(source.label)
-                    if (!enabled) Text(stringResource(R.string.as_enable_source_first), style = MaterialTheme.typography.bodySmall)
+                    if (!enabled) {
+                        if (online && onEnableSource != null) {
+                            TextButton({ onEnableSource(source) }, Modifier.testTag("assistant-enable-${source.name}")) {
+                                Text(stringResource(R.string.as_enable_public, source.label))
+                            }
+                        } else {
+                            Text(stringResource(R.string.as_enable_source_first), style = MaterialTheme.typography.bodySmall)
+                        }
+                    } else if (online && source == AnnouncementSource.CTSV) {
+                        Text(stringResource(if (source.name in sources) R.string.as_ctsv_search else R.string.as_link_enabled), style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(includeForum, { includeForum = it }, Modifier.testTag("assistant-include-forum"))
+            Checkbox(includeForum, {
+                includeForum = it
+                if (it) {
+                    online = false
+                    discoverForum = false
+                }
+            }, Modifier.testTag("assistant-include-forum"))
             Text(stringResource(R.string.as_forum_include))
         }
         if (includeForum) {
@@ -532,8 +690,8 @@ fun AssistantContent(
             }
             Text(stringResource(R.string.as_forum_boundary, AssistantRules.FORUM_POSTS), style = MaterialTheme.typography.bodySmall)
         }
-        Text(stringResource(R.string.as_send_disclosure), style = MaterialTheme.typography.bodySmall)
-        DialogActions(onDismiss, { onCreate(name, AssistantScope(sources.map(AnnouncementSource::valueOf).toSet(), forum = forumScope)) }, name.isNotBlank() && (sources.isNotEmpty() || forumScope != null) && (!includeForum || forumScope != null) && sources.all { inbox.sources.getValue(AnnouncementSource.valueOf(it)).enabled })
+        Text(stringResource(if (online && !configured) R.string.as_search_privacy else R.string.as_send_disclosure), style = MaterialTheme.typography.bodySmall)
+        DialogActions(onDismiss, { onCreate(name, AssistantScope(sources.map(AnnouncementSource::valueOf).toSet(), forum = forumScope, online = online, discoverForum = online && discoverForum)) }, name.isNotBlank() && (sources.isNotEmpty() || forumScope != null || online && discoverForum) && (!includeForum || forumScope != null) && sources.all { inbox.sources.getValue(AnnouncementSource.valueOf(it)).enabled })
     }
 }
 
@@ -575,7 +733,7 @@ fun AssistantContent(
     }
 }
 
-@Composable private fun AssistantDialog(dismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+@Composable internal fun AssistantDialog(dismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Dialog(dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.padding(16.dp).widthIn(max = 480.dp).fillMaxWidth().heightIn(max = 680.dp), shape = TechnicalShapes.Dialog) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
@@ -594,19 +752,41 @@ private fun asSourceTime(value: String): String = runCatching { asTime(Instant.p
 private fun asTime(seconds: Long): String = if (seconds <= 0) "—" else Instant.fromEpochSeconds(seconds).toLocalDateTime(TimeZone.of("Asia/Ho_Chi_Minh")).toString().replace('T', ' ').take(16) + " GMT+07"
 
 /** Number of lazy items preceding the most recent user message. */
-private fun assistantQuestionIndex(workspace: AssistantWorkspace): Int = workspace.turns.dropLast(1).sumOf { turn ->
-    if (turn.status == AssistantTurnStatus.COMPLETE) 3 + turn.facts.size else 3
+private fun assistantQuestionIndex(workspace: AssistantWorkspace, hidden: Set<String>): Int = workspace.turns.dropLast(1).sumOf { turn ->
+    when {
+        turn.id in hidden -> 1
+        turn.status == AssistantTurnStatus.COMPLETE -> 3 + turn.facts.size
+        else -> 3
+    }
+}
+
+@Composable
+private fun DiscoverySummary(report: AssistantDiscoveryReport, local: Boolean) {
+    val status = when (report.status) {
+        DiscoveryStatus.FOUND -> if (report.partial) R.string.as_some_sources else R.string.as_found_sources
+        DiscoveryStatus.EMPTY -> R.string.as_zero_results
+        DiscoveryStatus.INCOMPLETE -> if (report.yearMismatch) R.string.as_other_year else R.string.as_incomplete
+        DiscoveryStatus.OFFLINE -> R.string.as_no_network
+        DiscoveryStatus.RATE_LIMITED -> R.string.as_rate_limit
+        DiscoveryStatus.DISABLED -> R.string.as_search_disabled
+    }
+    if (local) Text(stringResource(R.string.as_local_excerpts), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+    Text(stringResource(status), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (report.sources.isNotEmpty()) Text(report.sources.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
 }
 
 @Composable
 private fun AssistantTyping(progress: AssistantProgress?) {
-    Column(Modifier.fillMaxWidth().testTag("assistant-progress"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val stageMotion = rememberPaneMotion(progress?.tool, vertical = true) { _, _ -> 1 }
+    Column(stageMotion.fillMaxWidth().testTag("assistant-progress"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
             Text(
                 stringResource(
                     when (progress?.tool) {
-                        "search_announcements" -> R.string.as_searching
+                        "search_announcements", "search_uit" -> R.string.as_searching
+                        "forum_discovery" -> R.string.as_forum_searching
+                        "notice_discovery", "read_uit_source" -> R.string.as_reading
                         "read_announcement" -> R.string.as_reading
                         "read_forum_topic" -> R.string.as_forum_reading
                         "writing" -> R.string.as_writing
@@ -642,6 +822,9 @@ private fun AssistantReplyActions(
 ) {
     var sources by rememberSaveable(turn.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (turn.discovery?.status?.let { it != DiscoveryStatus.FOUND } == true || turn.evidence.any { it.offline }) {
+            TextButton(onReuse, enabled = !state.busy) { Text(stringResource(R.string.as_reuse)) }
+        }
         turn.forumCoverage?.let { coverage ->
             val checked = state.forumChecks[turn.id]
             if (checked != null) {
@@ -672,7 +855,7 @@ private fun AssistantReplyActions(
             }
             Spacer(Modifier.weight(1f))
             IconButton(onCopy) { Icon(Icons.Outlined.ContentCopy, stringResource(R.string.as_copy), Modifier.size(20.dp)) }
-            if (turn.forumCoverage != null) IconButton(onDelete, enabled = !state.busy) { Icon(Icons.Outlined.DeleteOutline, stringResource(R.string.as_delete_answer), Modifier.size(20.dp)) }
+            if (turn.forumCoverage != null || turn.discovery != null) IconButton(onDelete, enabled = !state.busy) { Icon(Icons.Outlined.DeleteOutline, stringResource(R.string.as_delete_answer), Modifier.size(20.dp)) }
             IconButton(onChecklist, enabled = !state.busy) { Icon(Icons.Outlined.Checklist, stringResource(if (turn.checklist.isEmpty()) R.string.as_checklist_create else R.string.as_checklist_edit), Modifier.size(20.dp)) }
         }
         if (sources) {

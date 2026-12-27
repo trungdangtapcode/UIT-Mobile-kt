@@ -153,6 +153,23 @@ class AssistantDesignTest {
         compose.onNodeWithContentDescription("Draft a local checklist").assertDoesNotExist()
     }
 
+    @Test fun legacyPersonalGradeIsHiddenWithItsAnswerUntilTheStudentDeletesIt() {
+        val question = "GPA mình 8.2 có đủ điều kiện nhận học bổng không?"
+        val privateTurn = turn.copy(question = question)
+        val old = workspace.copy(turns = listOf(privateTurn))
+        var removed = ""
+        compose.setContent {
+            UitTheme { AssistantContent(state.copy(library = AssistantLibrary(listOf(old))), onDeleteTurn = { removed = it }) }
+        }
+        compose.onNodeWithTag("assistant-hidden-turn").assertIsDisplayed()
+        compose.onNodeWithText(question).assertDoesNotExist()
+        compose.onNodeWithText(turn.facts.single().text, substring = true).assertDoesNotExist()
+        assertEquals("", removed)
+        compose.onNodeWithTag("assistant-hidden-turn").onChildAt(1).performClick()
+        compose.onAllNodesWithText("Delete answer").onLast().performClick()
+        assertEquals(turn.id, removed)
+    }
+
     @Test fun forumSummaryPresetFillsTheComposerWithoutCallingTheModel() {
         var sent = ""
         val forum = workspace.copy(scope = AssistantScope(emptySet(), forum = AssistantForumScope(7)), turns = emptyList())
@@ -179,6 +196,85 @@ class AssistantDesignTest {
         compose.onNodeWithTag("assistant-recheck-turn").performClick()
         assertEquals("turn", checked)
         assertFalse(sent)
+    }
+
+    @Test fun publicDiscoveryRequiresAnExplicitSelectionAndWorksWithoutAnAiKey() {
+        var selection: AssistantScope? = null
+        var question = ""
+        compose.setContent {
+            val chat = workspace.copy(scope = AssistantScope(online = true, discoverForum = true), turns = emptyList())
+            AssistantContent(
+                AssistantUiState(AssistantLibrary(listOf(chat)), selected = chat.id),
+                onCreate = { _, scope -> selection = scope },
+                onAsk = { question = it }
+            )
+        }
+        compose.onNodeWithText("UIT notices and public Forum").assertIsDisplayed()
+        compose.onNodeWithTag("assistant-question").performTextInput("Registration dates")
+        compose.onNodeWithTag("assistant-send").assertIsEnabled().performClick()
+        assertEquals("Registration dates", question)
+        assertNull(selection)
+    }
+
+    @Test fun enableANewPublicSourceThenExplicitlyChooseItInTheWorkspace() {
+        var saved: AssistantScope? = null
+        var sources by mutableStateOf(AnnouncementInbox())
+        compose.setContent {
+            UitTheme {
+                AssistantContent(
+                    AssistantUiState(notices = sources),
+                    onCreate = { _, result -> saved = result },
+                    onEnableSource = { source ->
+                        sources = sources.copy(sources = sources.sources + (source to AnnouncementSourceState(enabled = true)))
+                    }
+                )
+            }
+        }
+        compose.onNodeWithText("Create workspace").performClick()
+        compose.onNodeWithText("Workspace name").performTextInput("Bank")
+        compose.onNodeWithTag("assistant-online").performScrollTo().performClick()
+        compose.onNodeWithTag("assistant-source-CTSV").assertIsNotEnabled()
+        compose.onNodeWithTag("assistant-enable-CTSV").performScrollTo().performClick()
+        compose.onNodeWithTag("assistant-source-CTSV").assertIsOff().performScrollTo().performClick()
+        compose.onNodeWithText("CTSV receives only", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Save", substring = false).performScrollTo().performClick()
+        assertEquals(setOf(AnnouncementSource.PORTAL, AnnouncementSource.CTSV), saved?.sources)
+        assertFalse(saved!!.discoverForum)
+    }
+
+    @Test fun readWithoutAiIsAnExplicitAlternativeAfterAProviderErrorOrWhileComposing() {
+        val failed = turn.copy(status = AssistantTurnStatus.FAILED, facts = emptyList(), evidence = emptyList())
+        val online = workspace.copy(scope = AssistantScope(online = true), turns = listOf(failed))
+        val requests = mutableListOf<String>()
+        compose.setContent {
+            UitTheme {
+                AssistantContent(
+                    state.copy(library = AssistantLibrary(listOf(online)), problem = AssistantProblem.ACCESS),
+                    onAsk = { error("Unexpected provider send") },
+                    onSearchOnly = { requests += it },
+                    onPersonal = {}
+                )
+            }
+        }
+        assertTrue(requests.isEmpty())
+        compose.onNodeWithTag("assistant-content").performScrollToNode(hasTestTag("assistant-retry-excerpts"))
+        compose.onNodeWithTag("assistant-retry-excerpts").performClick()
+        compose.onNodeWithTag("assistant-question").performTextInput("Public notice")
+        compose.onNodeWithTag("assistant-excerpts").assertIsDisplayed().performClick()
+        assertEquals(listOf(failed.question, "Public notice"), requests)
+        compose.onNodeWithTag("assistant-question").performTextInput("What is my GPA?")
+        compose.onNodeWithTag("assistant-excerpts").assertDoesNotExist()
+    }
+
+    @Test fun generalSearchAndAPinnedTopicAreMutuallyExclusive() {
+        var scope: AssistantScope? = null
+        compose.setContent { UitTheme { AssistantContent(AssistantUiState(), onCreate = { _, value -> scope = value }) } }
+        compose.onNodeWithText("Create workspace").performClick()
+        compose.onNodeWithText("Workspace name").performTextInput("Campus")
+        compose.onNodeWithTag("assistant-online").assertIsOff().performClick()
+        compose.onNodeWithTag("assistant-discover-forum").performScrollTo().assertIsOff().performClick()
+        compose.onNodeWithText("Save", substring = false).performScrollTo().performClick()
+        assertEquals(AssistantScope(online = true, discoverForum = true), scope)
     }
 
     @Test fun invalidForumLinkCannotCreateAWorkspace() {

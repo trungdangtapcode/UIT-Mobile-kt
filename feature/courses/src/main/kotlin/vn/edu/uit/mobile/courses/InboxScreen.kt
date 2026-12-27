@@ -1,9 +1,12 @@
 package vn.edu.uit.mobile.courses
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
@@ -15,6 +18,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -38,7 +43,8 @@ import vn.edu.uit.mobile.model.*
     val error: AppError? = null,
     val sending: Boolean = false,
     val deadlineFocus: Int = 0,
-    val overdueFocus: Boolean = false
+    val overdueFocus: Boolean = false,
+    val calendarMonths: List<CalendarMonthSync> = emptyList()
 )
 sealed interface InboxIntent {
     data class Tab(val index: Int) : InboxIntent
@@ -55,7 +61,7 @@ sealed interface InboxEffect {
 }
 class InboxViewModel(private val repository: PortalRepository) : BaseMviViewModel<InboxState, InboxIntent, InboxEffect>(InboxState()) {
     init {
-        viewModelScope.launch { repository.snapshot.collect { state.value = state.value.copy(events = it.events.filter { e -> e.deadline }.sortedBy { e -> e.start }) } }
+        viewModelScope.launch { repository.snapshot.collect { state.value = state.value.copy(calendarMonths = it.calendarMonths, events = it.events.filter { e -> e.deadline }.sortedBy { e -> e.start }) } }
     }
     override fun onIntent(intent: InboxIntent) {
         if (intent is InboxIntent.ShowDeadlines) {
@@ -164,12 +170,42 @@ class InboxViewModel(private val repository: PortalRepository) : BaseMviViewMode
                     0 -> {
                         val groups = mapOf("Upcoming" to state.events.filter { it.needsAction && it.start >= now }, "Submitted" to state.events.filter { it.submitted == true }, "Overdue" to state.events.filter { it.needsAction && it.start < now })
                         val events = groups[filter].orEmpty()
-                        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                        val missing = state.calendarMonths.upcomingFailures(today())
+                        val list = rememberSaveable(state.deadlineFocus, saver = LazyListState.Saver) { LazyListState() }
+                        val focus = remember { Animatable(0f) }
+                        var highlighted by rememberSaveable { mutableIntStateOf(0) }
+                        LaunchedEffect(state.deadlineFocus) {
+                            if (state.deadlineFocus > 0 && state.deadlineFocus != highlighted) {
+                                highlighted = state.deadlineFocus
+                                focus.snapTo(1f)
+                                focus.animateTo(0f, tween(650))
+                            }
+                        }
+                        val accent = MaterialTheme.colorScheme.primary
+                        LazyColumn(state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
                             item {
-                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { groups.forEach { (label, values) -> FilterChip(shape = TechnicalShapes.Control, selected = label == filter, onClick = { filter = label }, label = { Text(stringResource(R.string.inbox_group_count, inboxGroupLabel(label), values.size)) }) } }
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    groups.forEach { (label, values) ->
+                                        FilterChip(
+                                            modifier = Modifier.drawBehind {
+                                                if (label == filter && focus.value > 0) {
+                                                    drawLine(accent.copy(alpha = focus.value), Offset(0f, size.height), Offset(size.width, size.height), 3.dp.toPx())
+                                                }
+                                            },
+                                            shape = TechnicalShapes.Control,
+                                            selected = label == filter,
+                                            onClick = { filter = label },
+                                            label = { Text(stringResource(R.string.inbox_group_count, inboxGroupLabel(label), values.size)) }
+                                        )
+                                    }
+                                }
                                 Spacer(Modifier.height(12.dp))
                             }
-                            if (events.isEmpty()) item { EmptyState(stringResource(R.string.inbox_empty_title, inboxGroupLabel(filter).lowercase()), if (filter == "Submitted") stringResource(R.string.inbox_empty_submitted) else stringResource(R.string.inbox_empty_other)) }
+                            if (missing.isNotEmpty()) {
+                                item { CalendarSyncNotice(missing) { onIntent(InboxIntent.Refresh) } }
+                            } else if (events.isEmpty()) {
+                                item { EmptyState(stringResource(R.string.inbox_empty_title, inboxGroupLabel(filter).lowercase()), if (filter == "Submitted") stringResource(R.string.inbox_empty_submitted) else stringResource(R.string.inbox_empty_other)) }
+                            }
                             if (events.isNotEmpty()) item { Panel(Modifier.fillMaxWidth(), spacing = 0.dp) { events.forEach { event -> DeadlineCard(event, now) } } }
                         }
                     }

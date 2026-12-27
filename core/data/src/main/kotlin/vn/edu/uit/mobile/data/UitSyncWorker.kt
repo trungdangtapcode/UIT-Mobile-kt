@@ -23,6 +23,7 @@ class UitSyncWorker(context: Context, parameters: WorkerParameters) : CoroutineW
         val graph = UitGraph.get(applicationContext)
         if (graph.accounts.accounts.first().isEmpty()) return Result.success()
         val old = graph.portal.snapshot.first()
+        val startedAt = Clock.System.now().epochSeconds
         val sync = graph.portal.refresh()
         val fresh = graph.portal.snapshot.first()
         val dao = graph.database.dao()
@@ -32,21 +33,25 @@ class UitSyncWorker(context: Context, parameters: WorkerParameters) : CoroutineW
         val configuration = android.content.res.Configuration(applicationContext.resources.configuration)
         configuration.setLocale(java.util.Locale.forLanguageTag(language))
         val localized = applicationContext.createConfigurationContext(configuration)
-        suspend fun alert(key: String, title: String, body: String) {
+        suspend fun alert(key: String, title: String, body: String, deadline: Boolean = false) {
             if (key in delivered) return
             if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
             val manager = applicationContext.getSystemService(NotificationManager::class.java)
             if (!manager.areNotificationsEnabled()) return
             manager.createNotificationChannel(NotificationChannel("uit_updates", localized.getString(vn.edu.uit.mobile.core.data.R.string.notif_channel), NotificationManager.IMPORTANCE_HIGH))
-            val intent = applicationContext.packageManager.getLaunchIntentForPackage(applicationContext.packageName)
-            val pending = intent?.let { PendingIntent.getActivity(applicationContext, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
+            val pending = if (deadline) {
+                deadlineNotificationAction(applicationContext) ?: return
+            } else {
+                val intent = applicationContext.packageManager.getLaunchIntentForPackage(applicationContext.packageName)
+                intent?.let { PendingIntent.getActivity(applicationContext, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
+            }
             val notification = NotificationCompat.Builder(applicationContext, "uit_updates").setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle(title).setContentText(body).setAutoCancel(true).setContentIntent(pending).build()
             manager.notify(key.hashCode(), notification)
             dao.delivered(DeliveredAlert(key, now))
         }
         // Assignment reminders use fresh submission reads and a separate eight-hour cadence.
-        CalculateDeadlineRemindersUseCase()(fresh.events.filter { it.assignmentId == null && !it.url.contains("/mod/assign/") }, delivered, now).forEach { alert(it.key, localized.getString(vn.edu.uit.mobile.core.data.R.string.notif_due, it.hours), it.event.name) }
+        CalculateDeadlineRemindersUseCase()(fresh.verifiedCalendarDeadlines(startedAt), delivered, now).forEach { alert(it.key, localized.getString(vn.edu.uit.mobile.core.data.R.string.notif_due, it.hours), it.event.name, deadline = true) }
         fresh.notices.filter { notice -> CourseCrossLinker().match(notice.classCode, fresh.courses) != null }.forEach {
             alert("notice:${it.nodeId}:${it.classCode}:${it.targetDate}", it.title, "${it.classCode} · ${it.targetDate} · ${it.room}")
         }

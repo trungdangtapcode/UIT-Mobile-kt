@@ -11,7 +11,7 @@ internal object AssistantCodec {
     private fun JsonObject.b(key: String) = getValue(key).jsonPrimitive.boolean
     private fun JsonObject.a(key: String) = getValue(key).jsonArray
     fun encode(value: AssistantLibrary): String = buildJsonObject {
-        put("version", 2)
+        put("version", 3)
         put(
             "workspaces",
             JsonArray(
@@ -23,6 +23,8 @@ internal object AssistantCodec {
                         put("revision", workspace.revision)
                         put("sources", strings(workspace.scope.sources.map { it.name }))
                         put("urls", strings(workspace.scope.urls))
+                        put("online", workspace.scope.online)
+                        put("discoverForum", workspace.scope.discoverForum)
                         put("forum", workspace.scope.forum?.let(AssistantForumCodec::scope) ?: JsonNull)
                         put(
                             "turns",
@@ -35,6 +37,7 @@ internal object AssistantCodec {
                                         put("status", turn.status.name)
                                         put("model", turn.model)
                                         put("coverage", turn.coverage)
+                                        put("discovery", turn.discovery?.let(::discoveryReportJson) ?: JsonNull)
                                         put("forumCoverage", turn.forumCoverage?.let(AssistantForumCodec::coverage) ?: JsonNull)
                                         put(
                                             "events",
@@ -114,10 +117,16 @@ internal object AssistantCodec {
     fun decode(raw: String): AssistantLibrary {
         require(raw.length <= 12 * 1024 * 1024)
         val root = Json.parseToJsonElement(raw).jsonObject
-        require(root.n("version") in 1L..2L && root.a("workspaces").size <= AssistantRules.WORKSPACES)
+        require(root.n("version") in 1L..3L && root.a("workspaces").size <= AssistantRules.WORKSPACES)
         val result = root.a("workspaces").map { v ->
             val w = v.jsonObject
-            val scope = AssistantScope(w.a("sources").map { AnnouncementSource.valueOf(it.jsonPrimitive.content) }.toSet(), w.a("urls").map { it.jsonPrimitive.content }.toSet(), (w["forum"] as? JsonObject)?.let(AssistantForumCodec::scope))
+            val scope = AssistantScope(
+                w.a("sources").map { AnnouncementSource.valueOf(it.jsonPrimitive.content) }.toSet(),
+                w.a("urls").map { it.jsonPrimitive.content }.toSet(),
+                (w["forum"] as? JsonObject)?.let(AssistantForumCodec::scope),
+                online = root.n("version") >= 3 && w["online"]?.jsonPrimitive?.booleanOrNull == true,
+                discoverForum = root.n("version") >= 3 && w["discoverForum"]?.jsonPrimitive?.booleanOrNull == true
+            )
             AssistantRules.scope(scope)
             AssistantRules.name(w.s("name"))
             require(w.s("id").matches(Regex("[A-Za-z0-9-]{1,80}")) && w.a("turns").size <= AssistantRules.TURNS)
@@ -133,7 +142,12 @@ internal object AssistantCodec {
                     if (post == null) {
                         require(source != null && source in scope.sources && AnnouncementUrls.article(e.s("url"), source) == e.s("url") && (scope.urls.isEmpty() || e.s("url") in scope.urls))
                     } else {
-                        require(source == null && post.topicId == scope.forum?.topicId && post.number >= requireNotNull(scope.forum).startNumber && forumCoverage != null && post.postId in forumCoverage.loadedIds)
+                        require(source == null)
+                        if (scope.discoverForum) {
+                            require(post.number == 1 && forumCoverage == null)
+                        } else {
+                            require(post.topicId == scope.forum?.topicId && post.number >= requireNotNull(scope.forum).startNumber && forumCoverage != null && post.postId in forumCoverage.loadedIds)
+                        }
                         require(e.s("url") == "${ForumLimits.ORIGIN}/t/${post.topicId}/${post.number}" && e.s("id") == "forum_${post.topicId}_${post.postId}")
                     }
                     val paragraphs = e.a("paragraphs").map { it.jsonPrimitive.content }
@@ -148,7 +162,16 @@ internal object AssistantCodec {
                 if (status == AssistantTurnStatus.COMPLETE) AssistantRules.verify(facts, evidence) else require(facts.isEmpty() && evidence.isEmpty())
                 val checklist = t.a("checklist").map { c -> c.jsonObject.let { AssistantChecklistItem(it.s("id"), it.s("text"), it.b("checked")) } }
                 require(checklist.size <= 20 && checklist.all { it.text.length in 1..1200 && it.id.length in 1..80 } && checklist.distinctBy { it.id }.size == checklist.size)
-                AssistantTurn(t.s("id"), t.s("question"), t.n("at"), status, facts, evidence, t.a("events").map { e -> e.jsonObject.let { AssistantToolEvent(it.s("tool"), it.n("results").toInt()) } }, t.s("model"), t.s("coverage"), checklist, forumCoverage)
+                val discovery = (t["discovery"] as? JsonObject)?.let { info ->
+                    require(scope.online)
+                    val groups = info.a("sources").map { it.jsonPrimitive.content }
+                    require(groups.all { label -> scope.discoverForum && label == "UIT Forum" || scope.sources.any { it.label == label } })
+                    require(info.n("documents") in 0L..AssistantRules.ANNOUNCEMENTS.toLong())
+                    val vocabulary = if ("vocabulary" in info) info.n("vocabulary") else 1L
+                    require(vocabulary in 1L..Int.MAX_VALUE.toLong())
+                    AssistantDiscoveryReport(DiscoveryStatus.valueOf(info.s("status")), info.n("checkedAt"), groups, info.n("documents").toInt(), info.b("partial"), vocabulary.toInt(), info["yearMismatch"]?.jsonPrimitive?.booleanOrNull == true)
+                }
+                AssistantTurn(t.s("id"), t.s("question"), t.n("at"), status, facts, evidence, t.a("events").map { e -> e.jsonObject.let { AssistantToolEvent(it.s("tool"), it.n("results").toInt()) } }, t.s("model"), t.s("coverage"), checklist, forumCoverage, discovery)
             }
             require(turns.distinctBy { it.id }.size == turns.size)
             AssistantWorkspace(w.s("id"), w.s("name"), scope, w.n("createdAt"), turns, w.n("revision"))

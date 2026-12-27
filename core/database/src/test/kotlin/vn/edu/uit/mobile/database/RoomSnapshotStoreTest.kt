@@ -60,6 +60,36 @@ class RoomSnapshotStoreTest {
         assertNull(store.read("portal").studentServices)
     }
 
+    @Test fun transcriptEvidenceSurvivesRoomButAnOlderSnapshotDoesNotGainAnInventedTimestamp() = runTest {
+        val attempt = CourseGradeRow("TEST", "Fixture", 2, 7.0, 8.0, null, null, null, "normal", "a", GradeWeights(10, 20, 0, 70))
+        val term = SemesterGradeSummary("HK1", 8.0, 2, 2, listOf(attempt), "2026", "semester_1")
+        val report = AcademicTranscript(listOf(term), 8.5, 2, overallGpa = 8.0, attemptedCredits = 4)
+        val snapshot = PortalSnapshot(transcript = report, sectionSync = mapOf(StudentSection.GRADES to SectionSync(100L, ServiceFailureKind.NETWORK)), updatedAt = 500L)
+        store.write("portal", snapshot)
+        assertEquals(snapshot, RoomSnapshotStore(db).read("portal"))
+        val entity = requireNotNull(db.dao().snapshot("portal"))
+        val legacy = com.google.gson.JsonParser.parseString(entity.payload).asJsonObject.apply {
+            remove("sectionSync")
+            getAsJsonObject("transcript").apply {
+                remove("overallGpa")
+                remove("attemptedCredits")
+                getAsJsonArray("semesters")[0].asJsonObject.apply {
+                    remove("year")
+                    remove("termKey")
+                    getAsJsonArray("courses")[0].asJsonObject.apply {
+                        listOf("attemptId", "weights", "incompleteCredits", "invalidScore").forEach { remove(it) }
+                    }
+                }
+            }
+        }
+        db.dao().save(entity.copy(payload = legacy.toString()))
+        val restored = store.read("portal")
+        assertTrue(restored.sectionSync.isEmpty())
+        assertNull(restored.transcript.overallGpa)
+        assertEquals(8.5, restored.transcript.cumulativeGpa)
+        assertNull(restored.transcript.semesters.single().courses.single().weights)
+    }
+
     @Test fun oldSnapshotWithoutStudentServicesRemainsReadable() = runTest {
         store.write("old", PortalSnapshot(courses = listOf(Course(1, "old", "IT001", "Programming"))))
         val entity = requireNotNull(db.dao().snapshot("old"))
@@ -72,6 +102,35 @@ class RoomSnapshotStoreTest {
         assertNull(old.studentServices)
         assertFalse(old.portalLinked)
         assertEquals("IT001", old.courses.single().shortname)
+    }
+
+    @Test fun cachedMonthAndNewsStatusSurviveReopenAndOlderJsonDefaultsAreSafe() = runTest {
+        val snapshot = PortalSnapshot(
+            events = listOf(CalendarEvent("m:1", 1, "m", 4, "Deadline", 120, stale = true, extension = AssignmentExtension(300, 60))),
+            calendarMonths = listOf(CalendarMonthSync("m", 2027, 1, 55, true)),
+            courseNews = listOf(Discussion(3, 5, "Note", "Lecturer", 20, courseId = 4, accountId = "m", stale = true))
+        )
+        store.write("m", snapshot)
+        assertEquals(snapshot, RoomSnapshotStore(db).read("m"))
+        val entity = requireNotNull(db.dao().snapshot("m"))
+        val legacy = com.google.gson.JsonParser.parseString(entity.payload).asJsonObject.apply {
+            remove("calendarMonths")
+            getAsJsonArray("events")[0].asJsonObject.remove("stale")
+            getAsJsonArray("events")[0].asJsonObject.remove("extension")
+            getAsJsonArray("courseNews")[0].asJsonObject.apply {
+                remove("courseId")
+                remove("accountId")
+                remove("stale")
+            }
+        }
+        db.dao().save(entity.copy(payload = legacy.toString()))
+        val restored = store.read("m")
+        assertTrue(restored.calendarMonths.isEmpty())
+        assertFalse(restored.events.single().stale)
+        assertNull(restored.events.single().extension)
+        assertFalse(restored.courseNews.single().stale)
+        assertNull(restored.courseNews.single().courseId)
+        assertNull(restored.courseNews.single().accountId)
     }
 
     @Test fun reminderCheckpointUpsertsSurvivesAdapterRecreationAndIsRemovedWithItsAccount() = runTest {

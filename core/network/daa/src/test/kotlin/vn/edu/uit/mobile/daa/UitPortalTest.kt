@@ -32,6 +32,34 @@ class UitPortalTest {
         assertNull(semester.courses.single().practiceScore)
     }
 
+    @Test fun `missing groups preserve reported values and unknown credits are not zero-credit exclusions`() {
+        val summary = UitPortalParser.transcript(Json.parseToJsonElement("""{"bySemester":{"summary":{"gpa_accumulated":"8.5","gpa_all":"8.1"}}}"""))
+        assertEquals(8.5, summary.cumulativeGpa)
+        assertEquals(8.1, summary.overallGpa)
+        assertTrue(summary.semesters.isEmpty())
+        val entry = UitPortalParser.transcript(Json.parseToJsonElement("""{"bySemester":{"semester_groups":[{"subjects":[{"course_point":"11","status_point":"normal"}]}]}}"""))
+            .semesters.single().courses.single()
+        assertTrue(entry.incompleteCredits)
+        assertTrue(entry.invalidScore)
+        assertNull(entry.totalScore)
+    }
+
+    @Test fun `Portal separates both GPA fields and carries component weights with each attempt`() {
+        val data = Json.parseToJsonElement("""{"bySemester":{"semester_groups":[{"semester_label":"HK1","year_name":"2026-2027","semester_key":"semester_1","subjects":[{"id":"attempt-1","subject_code":"TEST","subject_name":"Example","number_of_credit":3,"midterm_score":"8,5","course_point":"","status_point":"normal","weights":{"process":20,"midterm":30,"practice":0,"final":50}}]}],"summary":{"gpa_accumulated":8.25,"gpa_all":7.75,"total_credits_all":10}}}""")
+        val result = UitPortalParser.transcript(data)
+        assertEquals(8.25, result.cumulativeGpa)
+        assertEquals(7.75, result.overallGpa)
+        assertEquals(10, result.attemptedCredits)
+        val semester = result.semesters.single()
+        assertEquals("semester_1", semester.termKey)
+        assertEquals("2026-2027", semester.year)
+        val row = semester.courses.single()
+        assertEquals("attempt-1", row.attemptId)
+        assertEquals(50, row.weights?.final)
+        assertEquals(8.5, row.midtermScore)
+        assertNull(row.totalScore)
+    }
+
     @Test fun `server profile records are decoded without running remote scripts`() {
         val profile = """{"studentCode":"TEST001","fullName":"Test Student","personal":{"date_of_birth":"2005-01-01"},"academic":{"faculty_name":"Computer Science","training_program":"Standard"}}"""
         val frame = JsonArray(listOf(JsonPrimitive(1), JsonPrimitive("1:[\"$\",\"div\",null,{\"data\":$profile}]\n")))

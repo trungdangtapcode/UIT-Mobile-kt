@@ -37,7 +37,7 @@ data class Assignment(
     val files: List<CourseFile> = emptyList(),
     val accountId: String = ""
 )
-data class SubmissionStatus(val status: String, val modified: Long = 0, val files: List<CourseFile> = emptyList(), val grade: String = "", val requiresSubmission: Boolean? = null, val extensionDue: Long? = null) {
+data class SubmissionStatus(val status: String, val modified: Long = 0, val files: List<CourseFile> = emptyList(), val grade: String = "", val requiresSubmission: Boolean? = null, val extensionDue: Long? = null, val canSubmitNow: Boolean? = null, val extensionKnown: Boolean = extensionDue != null) {
     val submitted: Boolean get() = status == "submitted"
 }
 data class Discussion(
@@ -48,7 +48,10 @@ data class Discussion(
     val created: Long,
     val bodyHtml: String = "",
     val files: List<CourseFile> = emptyList(),
-    val postId: Long = 0
+    val postId: Long = 0,
+    val courseId: Long? = null,
+    val accountId: String? = null,
+    val stale: Boolean = false
 )
 data class GradeItem(val id: String, val name: String, val grade: String, val range: String = "", val percentage: String = "", val feedback: String = "")
 data class Participant(val id: Long, val name: String, val roles: String = "", val groups: String = "", val lastAccess: String = "")
@@ -66,8 +69,13 @@ data class CalendarEvent(
     val assignmentId: Long? = null,
     val submitted: Boolean? = null,
     val eventType: String? = null,
-    val actionUrl: String? = null
+    val actionUrl: String? = null,
+    val stale: Boolean = false,
+    // Keep the calendar month anchored to start. Only the dated extension is reusable.
+    val extension: AssignmentExtension? = null
 )
+data class AssignmentExtension(val due: Long, val checkedAt: Long)
+data class CalendarMonthSync(val accountId: String, val year: Int, val month: Int, val lastSuccessAt: Long, val failed: Boolean)
 data class Message(val id: Long, val text: String, val author: String = "", val created: Long = 0, val read: Boolean = false)
 data class Conversation(val id: Long, val name: String, val unread: Int = 0)
 data class DaaTimetableSlot(
@@ -114,6 +122,7 @@ data class StudentProfile(
     val trainingProgram: String = "",
     val avatarUrl: String = ""
 )
+data class GradeWeights(val process: Int?, val midterm: Int?, val practice: Int?, val final: Int?)
 data class CourseGradeRow(
     val courseCode: String,
     val courseName: String,
@@ -123,20 +132,30 @@ data class CourseGradeRow(
     val practiceScore: Double?,
     val finalScore: Double?,
     val totalScore: Double?,
-    val status: String
+    val status: String,
+    val attemptId: String? = null,
+    val weights: GradeWeights? = null,
+    val incompleteCredits: Boolean = false,
+    val invalidScore: Boolean = false
 )
 data class SemesterGradeSummary(
     val semesterName: String,
     val semesterGpa: Double?,
     val creditsAttempted: Int,
     val creditsEarned: Int,
-    val courses: List<CourseGradeRow>
+    val courses: List<CourseGradeRow>,
+    val year: String? = null,
+    val termKey: String? = null
 )
 data class AcademicTranscript(
     val semesters: List<SemesterGradeSummary> = emptyList(),
     val cumulativeGpa: Double? = null,
     val totalCreditsEarned: Int = 0,
-    val graduationProgress: Double? = null
+    val graduationProgress: Double? = null,
+    val overallGpa: Double? = null,
+    val attemptedCredits: Int? = null,
+    val semesterRowsMissing: Boolean = false,
+    val retainedRowsAt: Long? = null
 )
 enum class ScheduleKind { CLASS, CANCELED, MAKE_UP, EXAM, DEADLINE, EVENT }
 data class ScheduleEntry(
@@ -156,6 +175,9 @@ data class H5pSummary(val title: String, val library: String, val entries: List<
 data class DownloadedFile(val path: String, val sha256: String)
 data class DaaSearchSource(val accountId: String, val announcements: List<DaaAnnouncement>, val notices: List<ClassScheduleChangeNotice>)
 
+enum class StudentSection { GRADES, TIMETABLE, DEADLINES, TUITION }
+data class SectionSync(val lastSuccessAt: Long = 0, val failure: ServiceFailureKind? = null)
+
 data class PortalSnapshot(
     val courses: List<Course> = emptyList(),
     val timetable: List<DaaTimetableSlot> = emptyList(),
@@ -172,5 +194,7 @@ data class PortalSnapshot(
     val courseNews: List<Discussion> = emptyList(),
     val studentServices: StudentServicesSnapshot? = null,
     val portalLinked: Boolean = false,
-    val daaSearchSources: List<DaaSearchSource> = emptyList()
+    val daaSearchSources: List<DaaSearchSource> = emptyList(),
+    val calendarMonths: List<CalendarMonthSync> = emptyList(),
+    val sectionSync: Map<StudentSection, SectionSync> = emptyMap()
 )

@@ -116,12 +116,14 @@ class HtmlMoodleParser(private val baseUrl: String) {
     }
     fun forums(html: String): JsonArray {
         val doc = document(html)
+        val rows = doc.select("tr.discussion, [data-region=discussion-list-item]")
+        if (rows.isEmpty() && doc.selectFirst(".forumnodiscuss") == null) throw InvalidResponseException("Unrecognized Moodle discussion list")
         return JsonArray(
-            doc.select("tr.discussion, [data-region=discussion-list-item]").mapNotNull { row ->
-                val a = row.selectFirst("a[href*=/mod/forum/discuss.php]") ?: return@mapNotNull null
+            rows.map { row ->
+                val a = row.selectFirst("a[href*=/mod/forum/discuss.php]") ?: throw InvalidResponseException("Moodle discussion link is missing")
                 val id = queryId(a.attr("href"), "d")
                 if (id <= 0) {
-                    null
+                    throw InvalidResponseException("Moodle discussion identifier is missing")
                 } else {
                     obj(
                         "id" to id,

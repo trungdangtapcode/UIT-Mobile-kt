@@ -60,6 +60,36 @@ class RoomSnapshotStoreTest {
         assertNull(store.read("portal").studentServices)
     }
 
+    @Test fun transcriptEvidenceSurvivesRoomButAnOlderSnapshotDoesNotGainAnInventedTimestamp() = runTest {
+        val attempt = CourseGradeRow("TEST", "Fixture", 2, 7.0, 8.0, null, null, null, "normal", "a", GradeWeights(10, 20, 0, 70))
+        val term = SemesterGradeSummary("HK1", 8.0, 2, 2, listOf(attempt), "2026", "semester_1")
+        val report = AcademicTranscript(listOf(term), 8.5, 2, overallGpa = 8.0, attemptedCredits = 4)
+        val snapshot = PortalSnapshot(transcript = report, sectionSync = mapOf(StudentSection.GRADES to SectionSync(100L, ServiceFailureKind.NETWORK)), updatedAt = 500L)
+        store.write("portal", snapshot)
+        assertEquals(snapshot, RoomSnapshotStore(db).read("portal"))
+        val entity = requireNotNull(db.dao().snapshot("portal"))
+        val legacy = com.google.gson.JsonParser.parseString(entity.payload).asJsonObject.apply {
+            remove("sectionSync")
+            getAsJsonObject("transcript").apply {
+                remove("overallGpa")
+                remove("attemptedCredits")
+                getAsJsonArray("semesters")[0].asJsonObject.apply {
+                    remove("year")
+                    remove("termKey")
+                    getAsJsonArray("courses")[0].asJsonObject.apply {
+                        listOf("attemptId", "weights", "incompleteCredits", "invalidScore").forEach { remove(it) }
+                    }
+                }
+            }
+        }
+        db.dao().save(entity.copy(payload = legacy.toString()))
+        val restored = store.read("portal")
+        assertTrue(restored.sectionSync.isEmpty())
+        assertNull(restored.transcript.overallGpa)
+        assertEquals(8.5, restored.transcript.cumulativeGpa)
+        assertNull(restored.transcript.semesters.single().courses.single().weights)
+    }
+
     @Test fun oldSnapshotWithoutStudentServicesRemainsReadable() = runTest {
         store.write("old", PortalSnapshot(courses = listOf(Course(1, "old", "IT001", "Programming"))))
         val entity = requireNotNull(db.dao().snapshot("old"))

@@ -48,6 +48,7 @@ class OfflinePortalRepository(
     private val transportFactory: (PortalSession) -> PortalTransport = { SafePortalTransport(it) }
 ) : PortalRepository {
     private val mutex = Mutex()
+    override val studentContext: StudentContextSource = AccountStudentContext(vault, store, mutex, dispatchers, transportFactory)
     private val state = MutableStateFlow(SyncState())
     override val syncState: StateFlow<SyncState> = state.asStateFlow()
     override val snapshot: Flow<PortalSnapshot> = vault.sessions.flatMapLatest { sessions ->
@@ -90,10 +91,11 @@ class OfflinePortalRepository(
                             if (error != AppError.SessionExpired) error = cause
                             if (cause == AppError.SessionExpired) throw SessionExpiredException()
                         }
-                        suspend fun update(block: suspend () -> PortalSnapshot): Boolean {
+                        suspend fun update(section: StudentSection? = null, block: suspend () -> PortalSnapshot): Boolean {
                             when (val result = appResult(session.account.portal) { block() }) {
-                                is AppResult.Success -> save(result.data)
+                                is AppResult.Success -> save(if (section == null) result.data else result.data.recordRead(section, Clock.System.now().epochSeconds))
                                 is AppResult.Failure -> {
+                                    if (section != null) save(cached.recordRead(section, 0, result.error), refreshed = false)
                                     recordError(result.error)
                                     return false
                                 }
@@ -108,7 +110,9 @@ class OfflinePortalRepository(
                                 val reads = api.readCalendar(LocalDate(date.year, date.monthNumber, 1), 3)
                                 val loaded = reads.any { it.result is AppResult.Success }
                                 if (loaded || catalogLoaded || cached.events.isNotEmpty() || cached.calendarMonths.isNotEmpty()) {
-                                    save(cached.mergeCalendar(session.account.id, reads, Clock.System.now().epochSeconds), loaded)
+                                    val at = Clock.System.now().epochSeconds
+                                    val failure = reads.mapNotNull { (it.result as? AppResult.Failure)?.error }.lastOrNull()
+                                    save(cached.mergeCalendar(session.account.id, reads, at).recordRead(StudentSection.DEADLINES, at, failure), loaded)
                                 }
                                 reads.forEach { read -> (read.result as? AppResult.Failure)?.let { recordError(it.error) } }
                                 val details = api.refreshCourses(session.account.id, cached, catalogLoaded)
@@ -116,10 +120,10 @@ class OfflinePortalRepository(
                                 details.error?.let(::recordError)
                             } else if (session.account.portal == PortalType.UIT_PORTAL) {
                                 val api = UitPortalClient(transport)
-                                update { cached.copy(timetable = api.timetable()) }
+                                update(StudentSection.TIMETABLE) { cached.copy(timetable = api.timetable()) }
                                 update { cached.copy(exams = api.exams()) }
                                 update { cached.copy(profile = api.profile()) }
-                                update { cached.copy(transcript = api.transcript()) }
+                                update(StudentSection.GRADES) { cached.copy(transcript = api.transcript()) }
                             } else {
                                 val api = DaaClient(transport)
                                 update { cached.copy(timetable = api.timetable()) }
@@ -130,7 +134,17 @@ class OfflinePortalRepository(
                                 update { cached.copy(transcript = api.transcript()) }
                             }
                         }
-                        if (result is AppResult.Failure && error != AppError.SessionExpired) error = result.error
+                        if (result is AppResult.Failure) {
+                            if (error != AppError.SessionExpired) error = result.error
+                            if (result.error == AppError.SessionExpired && session in vault.sessions.first()) {
+                                val sections = when (session.account.portal) {
+                                    PortalType.UIT_PORTAL -> listOf(StudentSection.TIMETABLE, StudentSection.GRADES, StudentSection.TUITION)
+                                    PortalType.MOODLE -> listOf(StudentSection.DEADLINES)
+                                    PortalType.DAA -> emptyList()
+                                }
+                                save(sections.fold(cached) { data, section -> data.recordRead(section, 0, result.error) }, refreshed = false)
+                            }
+                        }
                     }
                 }
             } catch (e: CancellationException) {
@@ -207,17 +221,14 @@ class OfflinePortalRepository(
                 is AppResult.Success -> {
                     services = result.data
                     issues.remove(key)
+                    if (key == "tuition") cached = cached.recordRead(StudentSection.TUITION, Clock.System.now().epochSeconds)
                     persist()
                     true
                 }
                 is AppResult.Failure -> {
                     firstError = firstError ?: result.error
-                    val failure = when (val error = result.error) {
-                        AppError.SessionExpired -> ServiceFailureKind.SIGN_IN
-                        AppError.NetworkOffline -> ServiceFailureKind.NETWORK
-                        is AppError.PortalUnavailable -> if (error.code == "invalidresponse") ServiceFailureKind.INVALID_RESPONSE else ServiceFailureKind.UNAVAILABLE
-                        else -> ServiceFailureKind.UNAVAILABLE
-                    }
+                    val failure = result.error.asServiceFailure()
+                    if (key == "tuition") cached = cached.recordRead(StudentSection.TUITION, 0, result.error)
                     issues[key] = ServiceIssue(key, failure)
                     persist()
                     failure != ServiceFailureKind.SIGN_IN
@@ -258,7 +269,9 @@ class OfflinePortalRepository(
                     val reads = transportFactory(session).use { MoodleGateway(it).readCalendar(first, 1) }
                     val old = store.read(account)
                     if (session !in vault.sessions.first()) throw SessionExpiredException()
-                    store.write(account, old.mergeCalendar(account, reads, Clock.System.now().epochSeconds))
+                    val at = Clock.System.now().epochSeconds
+                    val failure = (reads.single().result as? AppResult.Failure)?.error
+                    store.write(account, old.mergeCalendar(account, reads, at).recordRead(StudentSection.DEADLINES, at, failure))
                     reads.single().result
                 }
                 val failure = when (result) {

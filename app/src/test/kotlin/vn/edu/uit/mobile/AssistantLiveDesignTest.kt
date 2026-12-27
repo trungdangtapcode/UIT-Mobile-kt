@@ -76,22 +76,45 @@ class AssistantLiveDesignTest {
         val answer = workspace.turns.single()
         check(answer.model.isEmpty() && answer.discovery != null && answer.status == AssistantTurnStatus.COMPLETE)
         AssistantRules.verify(answer.facts, answer.evidence)
+        val opened = mutableListOf<String>()
         if (large) RuntimeEnvironment.setFontScale(1.3f)
         compose.setContent {
             UitTheme(dark = true, dynamic = false) {
                 WorkspaceFrame(0, {}, {}, "", false, false, 0) {
-                    AssistantContent(initial.copy(selected = workspace.id))
+                    AssistantContent(initial.copy(selected = workspace.id), onOriginal = { opened += it })
                 }
             }
         }
         val suffix = "$code-$width${if (large) "-large" else ""}"
         compose.onNodeWithTag("assistant-content").performScrollToIndex(0)
         capture("search-$suffix")
-        val source = "assistant-excerpt-${answer.id}-0"
-        compose.onNodeWithTag("assistant-content").performScrollToNode(hasTestTag(source))
-        compose.onNodeWithTag(source).assertIsDisplayed().performClick()
-        compose.onNodeWithText(answer.facts.first().text, substring = false).assertExists()
-        capture("search-reference-$suffix")
+        // The first paragraph of each source group opens its verified excerpt.
+        // Check every group and both dialog actions, including large text below the fold.
+        val groups = answer.facts.mapIndexedNotNull { index, fact ->
+            val ref = fact.references.singleOrNull() ?: return@mapIndexedNotNull null
+            if (ref.evidenceId == answer.facts.getOrNull(index - 1)?.references?.singleOrNull()?.evidenceId) return@mapIndexedNotNull null
+            index to ref
+        }
+        Assert.assertTrue(groups.isNotEmpty())
+        val cited = answer.facts.flatMap { it.references }.mapTo(mutableSetOf()) { it.evidenceId }
+        Assert.assertEquals(cited, groups.mapTo(mutableSetOf()) { it.second.evidenceId })
+        for ((index, ref) in groups) {
+            val source = "assistant-excerpt-${answer.id}-$index"
+            fun openExcerpt() {
+                compose.onNodeWithTag("assistant-content").performScrollToNode(hasTestTag(source))
+                compose.onNodeWithTag(source).assertIsDisplayed().performClick()
+                compose.onNodeWithText(ref.quote, substring = false).assertExists()
+            }
+            openExcerpt()
+            if (index == 0) capture("search-reference-$suffix")
+            compose.onNodeWithText("Đóng").performScrollTo().assertIsDisplayed().performClick()
+            compose.onNodeWithText("Mở bài gốc").assertDoesNotExist()
+            openExcerpt()
+            compose.onNodeWithText("Mở bài gốc").performScrollTo().assertIsDisplayed().performClick()
+            compose.onNodeWithText("Đóng").assertDoesNotExist()
+        }
+        val expected = groups.map { (_, ref) -> answer.evidence.single { it.id == ref.evidenceId }.url }
+        Assert.assertEquals(expected, opened)
     }
 
     @Test fun actualSearchGift390() = discovery("u01", 390)

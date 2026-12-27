@@ -115,9 +115,19 @@ object StudentQuestions {
     private val semester = Regex("""\b(?:hk|hoc ky|hoc ki|semester)\s*([123])\b""")
     private val academicYear = Regex("""\b(20\d{2})(?:\s+20\d{2})?\b""")
 
-    private val personalGrade = Regex("""\b(?:gpa|cpa|tbtl|dtbtl|dtbctl|diem trung binh|diem tich luy|bang diem|diem cuoi ky|diem cuoi ki|transcript|grade|grades|final exam score)\b""")
+    private const val GRADE_ABBREVIATIONS = "gpa|cpa|tbtl|dtb|dtbtl|dtbctl|dtbhk|dtbc"
+    private val personalGrade = Regex("""\b(?:$GRADE_ABBREVIATIONS|diem trung binh|diem tich luy|diem tong ket|diem hoc tap|bang diem|diem cuoi ky|diem cuoi ki|transcript|grades?|(?:term|semester|weighted) average|final exam score)\b""")
     private val credentialWords = Regex("""\b(mat khau cua toi|my password|my bank account number|my student id is)\b""")
-    private val joinedScore = Regex("""(?i)\b(?:gpa|cpa|tbtl|dtbtl|dtb)\d{1,2}(?:[.,]\d+)?\b""")
+
+    // A more precise score must still stay private. Only 'number' above
+    // is allowed to supply numeric inputs to the two-decimal projection.
+    private val joinedScore = Regex("""\b(?:$GRADE_ABBREVIATIONS)\d{1,2}\b""")
+    private const val SCORE = """(?<![\p{L}\d.,])(?:10|\d)(?:[.,]\d+)?"""
+    private val disclosedNumber = Regex("""$SCORE(?![\p{L}\d]|[.,]\d)""")
+    private val scoreWithUnit = Regex("""$SCORE\s*(?:điểm|diem|points?)\b""", RegexOption.IGNORE_CASE)
+    private val reportedScore = Regex("""\b(?:i (?:scored|got|earned)|my score(?: is| was)?|(?:toi|minh|em|tui|tao) (?:duoc|dat|co diem)) (?:10|\d)\b(?! (?:suat |hoc bong|scholarships?\b))""")
+    private val scholarship = Regex("""\b(?:hoc bong|scholarships?)\b""")
+    private val decimalOrScale = Regex("""$SCORE\s*/\s*(?:4|10)\b|(?<!\d)\d{1,2}[.,]\d+\b""")
     private val speaker = Regex("""\b(?:toi|minh|em|tui|tao|my|mine|i)\b""")
 
     /** Also used to hide legacy turns written before mixed grade/policy prompts were protected. */
@@ -126,9 +136,15 @@ object StudentQuestions {
         return identifier.containsMatchIn(raw) || credentialWords.containsMatchIn(text) || personalScore(raw, text)
     }
 
-    private fun personalScore(raw: String, text: String) = joinedScore.containsMatchIn(raw) ||
-        personalGrade.containsMatchIn(text) &&
-        (speaker.containsMatchIn(text) || number.containsMatchIn(termInQuestion.replace(raw, " ")))
+    private fun personalScore(raw: String, text: String): Boolean {
+        if (joinedScore.containsMatchIn(text)) return true
+        val firstPerson = speaker.containsMatchIn(text)
+        if (personalGrade.containsMatchIn(text)) return firstPerson || disclosedNumber.containsMatchIn(termInQuestion.replace(raw, " "))
+        if (!firstPerson) return false
+        if (scoreWithUnit.containsMatchIn(raw)) return true
+        return reportedScore.containsMatchIn(text) &&
+            (decimalOrScale.containsMatchIn(raw) || scholarship.containsMatchIn(text) || "i scored" in text || "my score" in text)
+    }
 
     /** General policy wording must never override an explicit score or a first-person grade. */
     fun routedPrivately(raw: String): Boolean {
@@ -145,7 +161,7 @@ object StudentQuestions {
     fun parse(raw: String, previous: StudentQuestion? = null): StudentQuestion {
         val text = " " + announcementText(raw) + " "
         fun has(vararg alternatives: String) = alternatives.any { " $it " in text }
-        val grade = personalGrade.containsMatchIn(text) || joinedScore.containsMatchIn(raw)
+        val grade = personalGrade.containsMatchIn(text) || personalScore(raw, text)
         val task = has("deadline", "deadlines", "han nop", "bai tap", "chua nop", "assignment", "assignments", "qua han", "overdue")
         val calendar = has("lich hoc", "thoi khoa bieu", "tkb", "timetable", "my schedule", "my classes", "classes do i have", "class do i have", "what classes")
         val gradeFollowUp = previous?.sections?.contains(StudentSection.GRADES) == true

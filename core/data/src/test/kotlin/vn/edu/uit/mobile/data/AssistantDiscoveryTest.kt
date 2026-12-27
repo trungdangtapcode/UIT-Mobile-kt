@@ -292,6 +292,36 @@ class AssistantDiscoveryTest {
         assertTrue(answer.facts.any { "10/11/2026" in it.text })
     }
 
+    @Test fun forumPaginationFollowsTheServerFlagAndNeverReadsAnUnreturnedTopic() = runTest {
+        val queries = mutableListOf<ForumRequest>()
+        val transport = object : ForumTransport {
+            override suspend fun get(request: ForumRequest): String {
+                queries += request
+                return when (request) {
+                    is ForumRequest.Search -> if (request.page == 1) {
+                        """{"grouped_search_result":{"more_full_page_results":true},"topics":[{"id":7,"posts_count":1,"title":"KSK 2024-2025"}],"posts":[{"id":2,"topic_id":7,"post_number":1,"blurb":"Earlier"}]}"""
+                    } else {
+                        """{"grouped_search_result":{"more_full_page_results":false},"topics":[{"id":8,"posts_count":1,"title":"KSK 2026-2027"}],"posts":[{"id":10,"topic_id":8,"post_number":1,"blurb":"Current"}]}"""
+                    }
+                    is ForumRequest.Topic -> {
+                        assertEquals(ForumRequest.Topic(8, 1), request)
+                        """{"archetype":"regular","id":8,"title":"KSK 2026-2027","post_stream":{"stream":[10],"posts":[{"id":10,"topic_id":8,"post_number":1,"username":"fixture","version":1,"cooked":"<p>Khám sức khỏe vào ngày 01/10/2026</p>"}]}}"""
+                    }
+                    else -> error("Unexpected public request")
+                }
+            }
+            override suspend fun image(url: String): ByteArray = error("No media requests")
+        }
+        val lookup = AssistantDiscovery(repository, AnonymousAssistantForumSource(transport), scope.copy(sources = emptySet()), "KSK 2026-2027", "", {}, {})
+        val result = lookup.searchExcerpts()
+        assertEquals(1, result.size)
+        assertTrue(result.single().text.contains("01/10/2026"))
+        assertEquals(8L, lookup.evidence.single().forum?.topicId)
+        val unseen = "topic_" + announcementHash("7").take(24)
+        assertTrue(runCatching { lookup.read(unseen) }.isFailure)
+        assertEquals(listOf(ForumRequest.Search("khám sức khỏe", 1), ForumRequest.Search("khám sức khỏe", 2), ForumRequest.Topic(8, 1)), queries)
+    }
+
     @Test fun anOldBodyBehindAGenericTitleCannotSupportAnExplicitSchoolYear() = runTest {
         val archive = object : AnnouncementRemote {
             override suspend fun list(source: AnnouncementSource, page: Int) = AnnouncementPage(listOf(notice.copy(title = "Gift collection")), false)

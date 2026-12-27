@@ -204,6 +204,32 @@ class StudentServicesRepositoryTest {
         assertEquals(11, calls.size)
     }
 
+    @Test fun extendedDeadlineWindowsAreHalfOpenAndAccountScopedAcrossMonthBoundaries() {
+        for (year in 2024..2028) {
+            for (month in 1..12) {
+                val midnight = dateAt(LocalDate(year, month, 1), LocalTime(0, 0))
+                val window = StudentWindow.of(StudentPeriod.NEXT_48_HOURS, midnight)
+                for (hours in listOf(-719, -48, -1, 0, 1, 12, 24, 47)) {
+                    val original = midnight + hours * 3600L
+                    val event = CalendarEvent("a:1", 1, "a", 8, "Lab", original, deadline = true, assignmentId = 2, eventType = "due")
+                    val foreign = event.copy(accountId = "b", key = "b:1", name = "Other account")
+                    val snapshot = PortalSnapshot(events = listOf(event, foreign))
+                    for (offset in listOf(0L, 1L, 3600L, 172799L, 172800L, 172801L)) {
+                        val due = midnight + offset
+                        val checks = SubmissionChecks(mapOf(2L to SubmissionStatus("draft", requiresSubmission = true, extensionDue = due)))
+                        val answer = snapshot.toStudentRecord(StudentSection.DEADLINES, "a", window, checks) as StudentRecord.Deadlines
+                        if (due >= window.endExclusive) {
+                            assertTrue(answer.tasks.isEmpty())
+                        } else {
+                            assertEquals("Lab", answer.tasks.single().title)
+                            assertEquals(due, answer.tasks.single().due)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @Test fun extensionsCrossYearBoundariesAndPersistWithoutReplayingSubmissionPermissions() = runTest {
         val calendar = PortalSession(Account("courses", "https://courses.uit.edu.vn", 1, "Student", PortalType.MOODLE), "fixture", "fixture")
         val now = dateAt(LocalDate(2027, 1, 1), LocalTime(12, 0))

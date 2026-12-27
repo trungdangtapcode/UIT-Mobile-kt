@@ -73,6 +73,25 @@ class StudentGradesTest {
         assertEquals(BigDecimal("8.01"), StudentGrades.project(grades(listOf(course("A", 1, 8.0), course("B", 1, 8.01))), "term 0", emptyMap()).displayed)
     }
 
+    @Test fun requiredAverageMatchesAnIndependentSearchInHundredths() {
+        val random = kotlin.random.Random(106)
+        repeat(5000) {
+            val known = random.nextInt(1, 31)
+            val pending = random.nextInt(1, 31)
+            val score = random.nextInt(0, 1001)
+            val goal = random.nextInt(0, 1001)
+            val strict = random.nextBoolean()
+            val data = grades(listOf(course("A", known, score / 100.0), course("B", pending, null)))
+            val trace = StudentGrades.project(data, "term 0", emptyMap())
+            val actual = StudentGrades.requiredAverage(trace, BigDecimal.valueOf(goal.toLong(), 2), strict)
+            // Enumerating hundredths avoids using the solver's division and rounding rules as the oracle.
+            val minimum = (goal + if (strict) 1 else 0) * (known + pending)
+            val expected = (0..1000).firstOrNull { candidate -> score * known + candidate * pending >= minimum }
+            assertEquals(expected != null, actual.feasible)
+            if (expected != null) assertEquals(expected, requireNotNull(actual.value).movePointRight(2).intValueExact())
+        }
+    }
+
     @Test fun finalExamRequiresKnownWeightsAndCompletedComponents() {
         val partial = course("AA", 3, null)
         assertEquals(GradeBlock.INVALID_WEIGHTS, StudentGrades.requiredFinal(partial, BigDecimal("8")).unavailable)

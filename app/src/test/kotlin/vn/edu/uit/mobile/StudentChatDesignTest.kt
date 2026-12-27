@@ -19,6 +19,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import vn.edu.uit.mobile.academic.AcademicContent
+import vn.edu.uit.mobile.academic.AcademicState
 import vn.edu.uit.mobile.common.dateAt
 import vn.edu.uit.mobile.dashboard.*
 import vn.edu.uit.mobile.designsystem.*
@@ -235,6 +237,25 @@ class StudentChatDesignTest {
         compose.onNodeWithContentDescription("Clear private chat").performClick()
         compose.onNodeWithText("Private draft").assertDoesNotExist()
         assertTrue(vm.state.value.turns.isEmpty())
+    }
+
+    @Test
+    @Config(qualifiers = "vi-rVN-w412dp-h915dp-mdpi")
+    fun academicScreenLabelsRetainedRowsSeparatelyFromTheNewSummary() {
+        val cached = CourseGradeRow("TEST", "Test module", 3, null, null, null, null, 7.0, "normal")
+        val term = SemesterGradeSummary("HK1 · 2026-2027", 7.0, 3, 3, listOf(cached))
+        val grades = AcademicTranscript(listOf(term), 7.25, semesterRowsMissing = true, retainedRowsAt = at - 86400)
+        val snapshot = PortalSnapshot(transcript = grades, profile = StudentProfile("A", "Test student"))
+        compose.setContent {
+            UitTheme(dark = true, dynamic = false) {
+                WorkspaceFrame(4, {}, {}, "Test student", true, false, at) { AcademicContent(AcademicState(snapshot)) }
+            }
+        }
+        compose.onNodeWithText("7.25").assertIsDisplayed()
+        compose.onNodeWithText("2026-12-20", substring = true).assertIsDisplayed()
+        capture("academic-retained-412")
+        compose.onNodeWithTag("academic-content").performScrollToNode(hasText("Test module", substring = true))
+        compose.onNodeWithText("Test module", substring = true).assertIsDisplayed()
     }
 
     @Test fun ambiguousTermRequiresAChoiceAndTheNextScenarioUsesThatTerm() {

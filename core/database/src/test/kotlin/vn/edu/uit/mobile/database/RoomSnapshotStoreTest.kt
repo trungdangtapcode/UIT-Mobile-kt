@@ -106,7 +106,7 @@ class RoomSnapshotStoreTest {
 
     @Test fun cachedMonthAndNewsStatusSurviveReopenAndOlderJsonDefaultsAreSafe() = runTest {
         val snapshot = PortalSnapshot(
-            events = listOf(CalendarEvent("m:1", 1, "m", 4, "Deadline", 120, stale = true)),
+            events = listOf(CalendarEvent("m:1", 1, "m", 4, "Deadline", 120, stale = true, extension = AssignmentExtension(300, 60))),
             calendarMonths = listOf(CalendarMonthSync("m", 2027, 1, 55, true)),
             courseNews = listOf(Discussion(3, 5, "Note", "Lecturer", 20, courseId = 4, accountId = "m", stale = true))
         )
@@ -116,6 +116,7 @@ class RoomSnapshotStoreTest {
         val legacy = com.google.gson.JsonParser.parseString(entity.payload).asJsonObject.apply {
             remove("calendarMonths")
             getAsJsonArray("events")[0].asJsonObject.remove("stale")
+            getAsJsonArray("events")[0].asJsonObject.remove("extension")
             getAsJsonArray("courseNews")[0].asJsonObject.apply {
                 remove("courseId")
                 remove("accountId")
@@ -126,6 +127,7 @@ class RoomSnapshotStoreTest {
         val restored = store.read("m")
         assertTrue(restored.calendarMonths.isEmpty())
         assertFalse(restored.events.single().stale)
+        assertNull(restored.events.single().extension)
         assertFalse(restored.courseNews.single().stale)
         assertNull(restored.courseNews.single().courseId)
         assertNull(restored.courseNews.single().accountId)

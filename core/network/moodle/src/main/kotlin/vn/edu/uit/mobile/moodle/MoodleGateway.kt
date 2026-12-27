@@ -90,7 +90,18 @@ class MoodleGateway(
             flag("locked") == false && flag("submissionsenabled") == true && flag("cansubmit") == true && pending == true -> true
             else -> null
         }
-        return SubmissionStatus(state, submission.long("timemodified"), files(files), result.field("feedback").field("grade").str("grade"), pending, attempt.long("extensionduedate").takeIf { it > 0 }, permission)
+        // Zero explicitly removes an extension. A response that omits the field has no such authority.
+        val extension = attempt.str("extensionduedate").toLongOrNull()?.takeIf { it >= 0L }
+        return SubmissionStatus(
+            state,
+            submission.long("timemodified"),
+            files(files),
+            result.field("feedback").field("grade").str("grade"),
+            pending,
+            extension?.takeIf { it > 0 },
+            permission,
+            extensionKnown = extension != null
+        )
     }
     suspend fun submitFile(assignment: Assignment, name: String, data: ByteArray, confirmed: Boolean) {
         require(confirmed) { "Confirm the file submission first" }

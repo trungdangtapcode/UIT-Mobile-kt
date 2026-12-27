@@ -66,16 +66,22 @@ class OfflinePortalRepository(
         if (sessions.isEmpty()) {
             flowOf(PortalSnapshot())
         } else {
+            // Academic records, profile and services must come from the same session. A
+            // missing section on the first Portal account never selects a second student.
+            val academicIndex = sessions.indexOfFirst { it.account.portal == PortalType.UIT_PORTAL }.takeIf { it >= 0 }
+                ?: sessions.indexOfFirst { it.account.portal == PortalType.DAA }
             combine(sessions.map { store.observe(it.account.id) }) { entries ->
+                val academic = entries.getOrNull(academicIndex)
+                val now = Clock.System.now().epochSeconds
                 PortalSnapshot(
                     courses = entries.flatMap { it.courses }, timetable = entries.flatMap { it.timetable }, notices = entries.flatMap { it.notices },
-                    exams = entries.flatMap { it.exams }, events = entries.flatMap { it.events }, announcements = entries.flatMap { it.announcements }.sortedByDescending { it.createdAt },
-                    transcript = entries.firstOrNull { it.transcript.semesters.isNotEmpty() }?.transcript ?: AcademicTranscript(),
-                    profile = entries.firstOrNull { it.profile.studentId.isNotEmpty() }?.profile ?: StudentProfile(),
+                    exams = entries.flatMap { it.exams }, events = entries.flatMap { it.events }.map { it.displayedAt(now) }.sortedBy { it.start }, announcements = entries.flatMap { it.announcements }.sortedByDescending { it.createdAt },
+                    transcript = academic?.transcript ?: AcademicTranscript(),
+                    profile = academic?.profile ?: StudentProfile(),
                     sections = entries.flatMap { it.sections.entries }.associate { it.toPair() }, assignments = entries.flatMap { it.assignments },
                     calendarMonths = entries.flatMap { it.calendarMonths },
                     courseNews = entries.flatMap { it.courseNews }.sortedByDescending { it.created },
-                    studentServices = entries.firstNotNullOfOrNull { it.studentServices },
+                    studentServices = academic?.studentServices,
                     daaSearchSources = sessions.indices.filter { sessions[it].account.portal == PortalType.DAA }.map { DaaSearchSource(sessions[it].account.id, entries[it].announcements, entries[it].notices) },
                     portalLinked = sessions.any { it.account.portal == PortalType.UIT_PORTAL },
                     grades = entries.flatMap { it.grades.entries }.associate { it.toPair() }, updatedAt = entries.maxOfOrNull { it.updatedAt } ?: 0
@@ -113,12 +119,15 @@ class OfflinePortalRepository(
                             }
                             return true
                         }
+                        val calendarStart = today().let { LocalDate(it.year, it.monthNumber, 1) }
+                        var calendarChecked = false
+                        var coursesChecked = false
                         val result = appResult(session.account.portal) {
                             if (session.account.portal == PortalType.MOODLE) {
                                 val api = MoodleGateway(transport)
                                 val catalogLoaded = update { cached.copy(courses = api.courses()) }
-                                val date = today()
-                                val reads = api.readCalendar(LocalDate(date.year, date.monthNumber, 1), 3)
+                                val reads = api.readCalendar(calendarStart, SYNC_MONTHS)
+                                calendarChecked = true
                                 val loaded = reads.any { it.result is AppResult.Success }
                                 if (loaded || catalogLoaded || cached.events.isNotEmpty() || cached.calendarMonths.isNotEmpty()) {
                                     val at = Clock.System.now().epochSeconds
@@ -128,13 +137,14 @@ class OfflinePortalRepository(
                                 reads.forEach { read -> (read.result as? AppResult.Failure)?.let { recordError(it.error) } }
                                 val details = api.refreshCourses(session.account.id, cached, catalogLoaded)
                                 save(details.snapshot, details.anySuccess)
+                                coursesChecked = true
                                 details.error?.let(::recordError)
                             } else if (session.account.portal == PortalType.UIT_PORTAL) {
                                 val api = UitPortalClient(transport)
                                 update(StudentSection.TIMETABLE) { cached.copy(timetable = api.timetable()) }
                                 update { cached.copy(exams = api.exams()) }
                                 update { cached.copy(profile = api.profile()) }
-                                update(StudentSection.GRADES) { cached.copy(transcript = api.transcript()) }
+                                update(StudentSection.GRADES) { cached.withTranscript(api.transcript()) }
                             } else {
                                 val api = DaaClient(transport)
                                 update { cached.copy(timetable = api.timetable()) }
@@ -153,7 +163,16 @@ class OfflinePortalRepository(
                                     PortalType.MOODLE -> listOf(StudentSection.DEADLINES)
                                     PortalType.DAA -> emptyList()
                                 }
-                                save(sections.fold(cached) { data, section -> data.recordRead(section, 0, result.error) }, refreshed = false)
+                                var retained = cached
+                                if (session.account.portal == PortalType.MOODLE) {
+                                    if (!calendarChecked) {
+                                        retained = retained.mergeCalendar(session.account.id, failedCalendar(calendarStart, SYNC_MONTHS, result.error), 0)
+                                    }
+                                    if (!coursesChecked) {
+                                        retained = retained.copy(courseNews = retained.courseNews.map { it.copy(stale = true) })
+                                    }
+                                }
+                                save(sections.fold(retained) { data, section -> data.recordRead(section, 0, result.error) }, refreshed = false)
                             }
                         }
                     }
@@ -330,7 +349,11 @@ class OfflinePortalRepository(
                 course.accountId,
                 old.copy(
                     events = old.events.map { event ->
-                        if (event.courseId == course.id && event.assignmentId == assignment.id) event.copy(submitted = status.submitted, needsAction = !status.submitted) else event
+                        if (event.accountId == course.accountId && event.courseId == course.id && event.assignmentId == assignment.id) {
+                            event.withExtension(status, Clock.System.now().epochSeconds).copy(submitted = status.submitted, needsAction = !status.submitted)
+                        } else {
+                            event
+                        }
                     }
                 )
             )

@@ -67,6 +67,8 @@ class OfflinePortalRepositoryTest {
         var failures = emptySet<Int>()
         var failedCourses = emptySet<Int>()
         var failedForums = emptySet<Int>()
+        var expireAt = ""
+        val forumCalls = mutableListOf<Int>()
         var courses = listOf(1, 2)
         var calendarCalls = 0
         var rawMonth: String? = null
@@ -76,6 +78,7 @@ class OfflinePortalRepositoryTest {
         override suspend fun request(path: String, method: HttpMethod, configure: HttpRequestBuilder.() -> Unit): ByteArray {
             val call = Json.parseToJsonElement(HttpRequestBuilder().apply(configure).body as String).jsonArray.single().jsonObject
             val args = call.getValue("args").jsonObject
+            if (call.getValue("methodname").jsonPrimitive.content == expireAt) throw SessionExpiredException()
             val response = when (call.getValue("methodname").jsonPrimitive.content) {
                 "core_enrol_get_users_courses" -> courses.joinToString(",", "[", "]") { """{"id":$it,"shortname":"Course $it"}""" }
                 "core_course_get_enrolled_courses_by_timeline_classification" -> """{"courses":[],"nextoffset":-1}"""
@@ -94,6 +97,8 @@ class OfflinePortalRepositoryTest {
                 }
                 "mod_forum_get_forum_discussions" -> {
                     val id = args.getValue("forumid").jsonPrimitive.int
+                    forumCalls += id
+                    if (expireAt == "forum-$id") throw SessionExpiredException()
                     if (id in failedForums) throw java.io.IOException("Missing discussion")
                     val story = """{"id":$id,"name":"New","created":$id}"""
                     when (id) {
@@ -106,6 +111,48 @@ class OfflinePortalRepositoryTest {
             }
             return """[{"error":false,"data":$response}]""".toByteArray()
         }
+    }
+
+    @Test fun earlyExpiryKeepsUpcomingQuizzesVisibleButIneligibleForNewNotifications() = runTest {
+        val first = today().let { LocalDate(it.year, it.monthNumber, 1) }
+        val at = dateAt(first, LocalTime(12, 0))
+        val events = (0..2).map { offset ->
+            CalendarEvent("one:$offset", offset + 1L, "one", 1, "Quiz", dateAt(first.plus(offset, DateTimeUnit.MONTH), LocalTime(12, 15)), deadline = true, needsAction = true)
+        }
+        val stored = PortalSnapshot(events = events, calendarMonths = listOf(CalendarMonthSync("one", first.year, first.monthNumber, at - 86400, false)))
+        assertTrue(stored.verifiedCalendarDeadlines(at).isEmpty())
+        assertEquals(listOf(events.first()), stored.verifiedCalendarDeadlines(at - 86400))
+        for (method in listOf("core_enrol_get_users_courses", "core_calendar_get_calendar_monthly_view")) {
+            val store = Store(stored)
+            val transport = PartialMoodle().apply { expireAt = method }
+            val repo = OfflinePortalRepository(Sessions(listOf(session)), store, folder.root, AppDispatchers(StandardTestDispatcher(testScheduler))) { transport }
+            assertEquals(AppResult.Failure(AppError.SessionExpired), repo.refresh())
+            val saved = repo.snapshot.first()
+            assertEquals(3, saved.calendarMonths.count { it.failed })
+            assertEquals(events.map { it.copy(stale = true) }, saved.events)
+            assertTrue(CalculateDeadlineRemindersUseCase()(saved.events, emptySet(), at).isEmpty())
+            assertTrue(saved.verifiedCalendarDeadlines(at).isEmpty())
+        }
+    }
+
+    @Test fun expiryInASecondForumKeepsSuccessfulFirstForumAndStopsFurtherReads() = runTest {
+        val old = Discussion(100, 12, "Saved", "Teacher", 10, courseId = 2, accountId = "one")
+        val store = Store(PortalSnapshot(courseNews = listOf(old, old.copy(id = 200, forumId = 22))))
+        val transport = PartialMoodle().apply {
+            courses = listOf(2)
+            expireAt = "forum-22"
+        }
+        val repo = OfflinePortalRepository(Sessions(listOf(session)), store, folder.root, AppDispatchers(StandardTestDispatcher(testScheduler))) { transport }
+        assertEquals(AppResult.Failure(AppError.SessionExpired), repo.refresh())
+        val result = store.read("one").courseNews
+        assertEquals(listOf(12L, 200L), result.map { it.id })
+        assertFalse(result.first().stale)
+        assertTrue(result.last().stale)
+        transport.forumCalls.clear()
+        transport.expireAt = "forum-12"
+        assertEquals(AppResult.Failure(AppError.SessionExpired), repo.refresh())
+        assertEquals(listOf(12), transport.forumCalls)
+        assertTrue(store.read("one").courseNews.all { it.stale })
     }
 
     @Test fun failedCalendarMonthsKeepDeadlinesUntilSuccessfulRetry() = runTest {

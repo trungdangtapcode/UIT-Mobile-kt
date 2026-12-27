@@ -23,6 +23,7 @@ class UitSyncWorker(context: Context, parameters: WorkerParameters) : CoroutineW
         val graph = UitGraph.get(applicationContext)
         if (graph.accounts.accounts.first().isEmpty()) return Result.success()
         val old = graph.portal.snapshot.first()
+        val startedAt = Clock.System.now().epochSeconds
         val sync = graph.portal.refresh()
         val fresh = graph.portal.snapshot.first()
         val dao = graph.database.dao()
@@ -50,7 +51,7 @@ class UitSyncWorker(context: Context, parameters: WorkerParameters) : CoroutineW
             dao.delivered(DeliveredAlert(key, now))
         }
         // Assignment reminders use fresh submission reads and a separate eight-hour cadence.
-        CalculateDeadlineRemindersUseCase()(fresh.events.filter { it.assignmentId == null && !it.url.contains("/mod/assign/") }, delivered, now).forEach { alert(it.key, localized.getString(vn.edu.uit.mobile.core.data.R.string.notif_due, it.hours), it.event.name, deadline = true) }
+        CalculateDeadlineRemindersUseCase()(fresh.verifiedCalendarDeadlines(startedAt), delivered, now).forEach { alert(it.key, localized.getString(vn.edu.uit.mobile.core.data.R.string.notif_due, it.hours), it.event.name, deadline = true) }
         fresh.notices.filter { notice -> CourseCrossLinker().match(notice.classCode, fresh.courses) != null }.forEach {
             alert("notice:${it.nodeId}:${it.classCode}:${it.targetDate}", it.title, "${it.classCode} · ${it.targetDate} · ${it.room}")
         }

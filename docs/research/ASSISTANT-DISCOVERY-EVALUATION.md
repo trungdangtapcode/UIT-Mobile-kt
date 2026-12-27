@@ -41,3 +41,84 @@ To repeat discovery with anonymous reads only, run:
 ```
 
 The optional model test additionally requires an authorized Direct model credential and `-PassistantLive=true`. Select only the intended live test method to bound the requests. Use `AssistantDiscoveryTest` for local fixture and protocol checks.
+
+## Public search in the running repository, 2026-12-27 UTC
+
+A second evaluation exercised the normal search-only turn from an empty
+library through the production network adapters, on-device ranking,
+document reads, verified excerpts, serialization and native Compose replay.
+It used no AI provider, account session, prompt-supplied answer or preselected
+topic. The two Forum checks enabled Portal and public Forum search. B01
+enabled CTSV alone and asked which bank handles scholarships, without naming
+the bank. Vocabulary version 2 maps that question to general banking and
+scholarship phrases.
+
+| Question | Last read UTC | Read / cited sources | Verified output | Elapsed | Workspace / notice bytes |
+| --- | --- | --- | --- | --- | --- |
+| U01 gift collection | 12:30:50 | 2 / 2 | Both dates, locations for the two groups and the card requirement | 2,843 ms | 8,898 / 0 |
+| U03 health examination | 12:30:51 | 2 / 2 | External-examination and electronic-record conditions, plus the Portal notice | 1,348 ms | 8,010 / 5,209 |
+| B01 scholarship payment bank | 12:30:54 | 3 / 2 | Bank and year in the school-budget instruction, with the separate Decree 179 notice | 2,715 ms | 9,794 / 11,071 |
+
+No cited document came from the offline fallback in these three runs.
+The figures are individual Linux JVM samples. The byte counts refer to
+serialized UTF-8 records from the test store before encryption. The earlier
+transport-level timing table uses different prompts and a different stopping
+point. Neither table measures latency on a student phone.
+
+| Case | Retrieved version prefixes and original sources |
+| --- | --- |
+| U01 | [Gift notice](https://forum.uit.edu.vn/t/164929) `8b12dc2b3544` and [earlier list check](https://forum.uit.edu.vn/t/164719) `6746a31b57e3` |
+| U03 | [Forum clarification](https://forum.uit.edu.vn/t/164602) `df4c3c83bfe1` and [Portal notice](https://portal.uit.edu.vn/bai-viet/thong-bao-dang-ky-kham-suc-khoe-sinh-vien-nam-hoc-2026-2027) `937ed6400856` |
+| B01 | [Change of payment bank](https://ctsv.uit.edu.vn/bai-viet/thong-bao-vv-thay-doi-ngan-hang-nhan-cac-loai-hoc-bong-cho-sinh-vien-tu-nam-2026) `ee31da70ade6` and [Decree 179 clarification](https://ctsv.uit.edu.vn/bai-viet/thong-bao-ve-viec-cap-nhat-tai-khoan-ngan-hang-de-nhan-hoc-bong-theo-nd-179) `ff6014aa38ad` |
+
+Initial review caught two failures that a topic-ID test missed. The first
+gift result quoted a greeting without the collection details. Generic term
+overlap also promoted old bank-sponsored events and a student question from
+2014. The final checks require the time, place and required document inside
+the selected passages. Dating is rechecked on the actual article after a
+search because the CTSV index can omit publication dates. B01 read one old
+article that did not enter the two-source answer. The returned excerpts
+remain bounded. They cannot establish a student's eligibility or prove that
+a past event is still open.
+
+The production screens were inspected on Robolectric API 35 at 360, 390 and
+412 dp, including 1.3× type on the large public-source capture. The private
+screens used synthetic data at all three widths, including 1.3× on the compact
+phone. A second layout pass kept the grant and revoke actions visible with
+large text. No private student screenshot was published.
+
+To refresh the anonymous artifacts and replay only that gallery locally,
+run the following commands. The JSON and PNG files remain in ignored build
+directories.
+
+```sh
+./gradlew :core:data:testDebugUnitTest --tests '*AssistantDiscoveryLiveTest.publicSearchOnlyAnswersUseRealSourcesWithoutAnAiConnection' -PdiscoveryLive=true
+./gradlew :app:testDebugUnitTest --tests '*AssistantLiveDesignTest.actualSearch*' -PassistantPreview=true -PrecordUi=true
+```
+
+## Account and academic checks
+
+An owner-authorized read-only login on 2026-12-27 used the existing UIT
+SSO flow and the signed-in [Portal transcript](https://portal.uit.edu.vn/sinh-vien/bang-diem).
+The Portal client code identified the labels assigned to the two GPA fields.
+A separate check at 11:48 UTC passed the response from
+`GET /api/sinh-vien/bang-diem` to a local JVM through standard input. The
+production parser and reported-value code matched both summary values
+independently. Semester and attempt coverage matched the source, and the
+supplied numeric course inputs parsed successfully. The current term was
+ambiguous, so the app requires a selection. The comparison did not establish
+an official denominator or program-specific calculation rule. No student
+number, grade, session, transcript or screenshot was saved as test evidence.
+
+These checks exercise the actual data contract. They do not establish a
+complete owner-account phone walkthrough. Account replacement, two-account
+isolation, delayed reads after revocation, expired and missing records,
+selector follow-ups, late submission access and the projection equations
+were exercised with controlled inputs. The [personal reader guide](../STUDENT-ASSISTANT.md)
+describes the data path and arithmetic.
+
+The optional live Direct generation check with `gpt-6-luna` returned HTTP
+401 with `expired_secret_key`. It produced no answer. The discovery tools,
+validation and local search checks above remain separate from that release
+gate. Live generation under a valid credential, physical-phone performance
+and the full manual question matrix remain open.

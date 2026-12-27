@@ -1,5 +1,9 @@
 # UIT Assistant verification record
 
+For the later search, student data and GPA work, see the
+[2026-12-27 evaluation](ASSISTANT-DISCOVERY-EVALUATION.md). The successful
+model calls below used the earlier tool set and an earlier credential state.
+
 Date: 2026-11-04. See [architecture and delivered scope](../UIT-ASSISTANT.md).
 The initial public-announcement phase is implemented. A successful end-to-end model
 run is now recorded using the new ignored `.env` credential. Semantic audience/

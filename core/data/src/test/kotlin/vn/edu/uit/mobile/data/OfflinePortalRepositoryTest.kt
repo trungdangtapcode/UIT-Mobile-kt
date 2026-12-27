@@ -69,6 +69,9 @@ class OfflinePortalRepositoryTest {
         var failedForums = emptySet<Int>()
         var courses = listOf(1, 2)
         var calendarCalls = 0
+        var rawMonth: String? = null
+        var malformedForum: Int? = null
+        var malformedCourse: Int? = null
         override suspend fun download(url: String, destination: java.io.File): DownloadedFile = error("Unexpected download")
         override suspend fun request(path: String, method: HttpMethod, configure: HttpRequestBuilder.() -> Unit): ByteArray {
             val call = Json.parseToJsonElement(HttpRequestBuilder().apply(configure).body as String).jsonArray.single().jsonObject
@@ -78,7 +81,7 @@ class OfflinePortalRepositoryTest {
                 "core_course_get_enrolled_courses_by_timeline_classification" -> """{"courses":[],"nextoffset":-1}"""
                 "core_calendar_get_calendar_monthly_view" -> {
                     if (++calendarCalls in failures) throw java.io.IOException("Month unavailable")
-                    """{"weeks":[]}"""
+                    rawMonth ?: """{"weeks":[]}"""
                 }
                 "gradereport_user_get_grade_items" -> """{"usergrades":[]}"""
                 "core_course_get_contents" -> {
@@ -87,13 +90,17 @@ class OfflinePortalRepositoryTest {
                     val modules = listOf(10 + course, 20 + course).joinToString(",") {
                         """{"id":$it,"instance":$it,"name":"Announcements","modname":"forum"}"""
                     }
-                    """[{"id":1,"name":"General","modules":[$modules]}]"""
+                    if (course == malformedCourse) """[{"id":1,"name":"General"}]""" else """[{"id":1,"name":"General","modules":[$modules]}]"""
                 }
                 "mod_forum_get_forum_discussions" -> {
                     val id = args.getValue("forumid").jsonPrimitive.int
                     if (id in failedForums) throw java.io.IOException("Missing discussion")
                     val story = """{"id":$id,"name":"New","created":$id}"""
-                    if (id == 11) """{"discussions":[]}""" else """{"discussions":[$story,$story]}"""
+                    when (id) {
+                        malformedForum -> """{"warnings":[{"message":"Unavailable"}]}"""
+                        11 -> """{"discussions":[]}"""
+                        else -> """{"discussions":[$story,$story]}"""
+                    }
                 }
                 else -> error("Unexpected Moodle operation")
             }
@@ -122,6 +129,41 @@ class OfflinePortalRepositoryTest {
             }
             assertTrue(store.read("one").events.isEmpty())
         }
+    }
+
+    @Test fun malformedSuccessRetainsOnlyTheAffectedSourcesUntilAnAuthoritativeRetry() = runTest {
+        val day = today()
+        val event = CalendarEvent("one:1", 1, "one", 1, "Saved", dateAt(day, LocalTime(12, 0)), deadline = true)
+        val first = Discussion(100, 11, "Saved", "", 1, courseId = 1, accountId = "one")
+        val second = first.copy(id = 200, forumId = 12, courseId = 2)
+        val store = Store(PortalSnapshot(events = listOf(event), courseNews = listOf(first, second)))
+        val transport = PartialMoodle().apply {
+            rawMonth = """{"weeks":[{"days":[{"hasevents":true}]}]}"""
+            malformedCourse = 1
+            malformedForum = 12
+        }
+        val repository = OfflinePortalRepository(Sessions(listOf(session)), store, folder.root, AppDispatchers(StandardTestDispatcher(testScheduler))) { transport }
+        assertTrue(repository.refresh() is AppResult.Failure)
+        val cached = store.read("one")
+        assertEquals(listOf(event.copy(stale = true)), cached.events)
+        assertEquals(listOf(22L), cached.courseNews.filterNot { it.stale }.map { it.id })
+        assertEquals(setOf(100L, 200L), cached.courseNews.filter { it.stale }.map { it.id }.toSet())
+        for (response in listOf(
+            """{"initialeventsloaded":0,"weeks":[]}""",
+            """{"weeks":[{}]}""",
+            """{"weeks":[{"days":[{"events":[{}]}]}]}""",
+            """{"weeks":[{"days":[{"hasevents":true,"events":[]}]}]}"""
+        )) {
+            transport.rawMonth = response
+            assertTrue(repository.calendar(day.year, day.monthNumber) is AppResult.Failure)
+            assertEquals(event.copy(stale = true), store.read("one").events.single())
+        }
+        transport.rawMonth = """{"weeks":[{"days":[{"events":[]}]}]}"""
+        transport.malformedCourse = null
+        transport.malformedForum = null
+        assertTrue(repository.refresh() is AppResult.Success)
+        assertTrue(store.read("one").events.isEmpty())
+        assertEquals(listOf(22L, 21L, 12L), store.read("one").courseNews.map { it.id })
     }
 
     @Test fun authoritativeMonthOwnsMidnightAndFreshMovesReplaceOtherMonthCopies() {
@@ -178,6 +220,34 @@ class OfflinePortalRepositoryTest {
             assertTrue(repo.refresh() is AppResult.Success)
             assertTrue(repo.snapshot.first().courseNews.isEmpty())
         }
+    }
+
+    @Test fun removingAnAccountFencesAnAlreadyStartedSnapshotWriteAndRejectsLateWriters() = runTest {
+        val vault = Sessions(listOf(session))
+        val cached = Store(PortalSnapshot())
+        val entered = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        val blocked = object : SnapshotStore by cached {
+            override suspend fun write(accountId: String, snapshot: PortalSnapshot) {
+                entered.complete(Unit)
+                resume.await()
+                cached.write(accountId, snapshot)
+            }
+        }
+        val fenced = AccountSnapshotStore(vault, blocked)
+        val accounts = VaultAccountRepository(vault, fenced)
+        val result = PortalSnapshot(transcript = AcademicTranscript(cumulativeGpa = 8.0))
+        val pending = launch { fenced.write("one", result) }
+        entered.await()
+        val removal = launch { accounts.remove("one") }
+        testScheduler.runCurrent()
+        assertTrue(vault.sessions.first().isEmpty())
+        val late = async { runCatching { fenced.write("one", result) }.exceptionOrNull() }
+        resume.complete(Unit)
+        pending.join()
+        removal.join()
+        assertTrue(late.await() is SessionExpiredException)
+        assertEquals(PortalSnapshot(), cached.read("one"))
     }
 
     @Test fun removingAccountDropsCachedData() = runTest {

@@ -29,15 +29,17 @@ class MoodleGateway(
     ForumDataSource {
     private val account = transport.session.account
     private suspend fun call(name: String, vararg args: Pair<String, Any?>): JsonElement = api.call(name, obj(*args))
-    override suspend fun courses(): List<Course> = call("core_enrol_get_users_courses", "userid" to account.userId).list().map {
+    override suspend fun courses(): List<Course> = call("core_enrol_get_users_courses", "userid" to account.userId).requiredRows().map {
+        if (it.long("id") <= 0) throw InvalidResponseException("Moodle course identifier is missing")
         Course(it.long("id"), account.id, it.str("shortname"), it.str("fullname"), it.str("categoryname").ifEmpty { it.str("coursecategory") }, it.str("classification").ifEmpty { "all" }, it.flag("hidden"))
     }
     override suspend fun sections(courseId: Long): List<CourseSection> {
-        val sections = call("core_course_get_contents", "courseid" to courseId).list().map { section ->
+        val sections = call("core_course_get_contents", "courseid" to courseId).requiredRows().map { section ->
             CourseSection(
                 section.long("id"),
                 section.str("name"),
-                section.list("modules").map { module ->
+                section.requiredRows("modules").map { module ->
+                    if (module.long("id") <= 0) throw InvalidResponseException("Moodle course module identity is missing")
                     CourseModule(module.long("id"), courseId, module.str("name"), module.str("modname"), safe(module.str("url")), sanitizeHtml(module.str("description"), account.baseUrl), files(module.list("contents")), module.long("instance"))
                 }
             )
@@ -128,8 +130,10 @@ class MoodleGateway(
             if (!MoodleErrorClassifier.isUnavailableSessionMethod(e)) throw e
             HtmlScrapingMoodleApiClient(transport).call("mod_forum_get_forum_discussions", obj("cmid" to module.id, "forumid" to module.instanceId))
         }
-        return result.list("discussions").map {
-            Discussion(it.long("discussion").takeIf { id -> id > 0 } ?: it.long("id"), module.instanceId, it.str("name"), it.str("userfullname"), it.long("created"), sanitizeHtml(it.str("message"), account.baseUrl), files(it.list("attachments")), it.long("firstpost"))
+        return result.requiredRows("discussions").map {
+            val discussion = it.long("discussion").takeIf { id -> id > 0 } ?: it.long("id")
+            if (discussion <= 0) throw InvalidResponseException("Moodle discussion identifier is missing")
+            Discussion(discussion, module.instanceId, it.str("name"), it.str("userfullname"), it.long("created"), sanitizeHtml(it.str("message"), account.baseUrl), files(it.list("attachments")), it.long("firstpost"))
         }
     }
     suspend fun reply(postId: Long, text: String) {
@@ -145,11 +149,18 @@ class MoodleGateway(
     suspend fun calendar(year: Int, month: Int): List<CalendarEvent> {
         require(year in 1970..9998 && month in 1..12)
         val result = call("core_calendar_get_calendar_monthly_view", "year" to year, "month" to month, "courseid" to 0, "categoryid" to 0, "mini" to 1, "includenavigation" to 0)
-        if (result.field("weeks") !is JsonArray || result.str("initialeventsloaded") == "false") throw InvalidResponseException("Moodle did not load calendar events")
-        return result.list("weeks").flatMap { it.list("days").flatMap { day -> day.list("events") } }.filter { it.str("visible") !in setOf("0", "false") }.mapNotNull {
+        if (result.str("initialeventsloaded") in setOf("0", "false")) throw InvalidResponseException("Moodle did not load calendar events")
+        val events = result.requiredRows("weeks").flatMap { week ->
+            week.requiredRows("days").flatMap { day ->
+                val rows = day.requiredRows("events")
+                if (rows.isEmpty() && day.flag("hasevents")) throw InvalidResponseException("Moodle omitted calendar events")
+                rows
+            }
+        }
+        return events.filter { it.str("visible") !in setOf("0", "false") }.map {
             val id = it.long("id")
             val start = it.long("timestart")
-            if (id <= 0 || start <= 0) return@mapNotNull null
+            if (id <= 0 || start <= 0) throw InvalidResponseException("Moodle event identity or date is missing")
             val action = it.field("action")
             val deadline = it.str("eventtype") in setOf("due", "close")
             CalendarEvent(

@@ -55,7 +55,32 @@ data class CampusDocument(
 object CampusRanking {
     private val yearToken = Regex("""\b20\d{2}\b""")
     private val current = Regex("""\b(hien tai|bay gio|luc nay|nam nay|moi nhat|current|now|latest|this year)\b""")
-    private val academicPeriod = Regex("""\b20\d{2} 20\d{2}\b""")
+    private val academicPeriod = Regex("""\b(20\d{2}) (20\d{2})\b""")
+
+    // A title explicitly naming a different academic year cannot answer a year-specific question.
+    // Publication and last-activity timestamps are not enough to prove event applicability.
+    private fun periods(text: String): Set<Int> = academicPeriod.findAll(announcementText(text)).mapNotNull { match ->
+        match.groupValues[1].toInt().takeIf { match.groupValues[2].toInt() == it + 1 }
+    }.toSet()
+
+    fun compatibleTitle(year: Int?, title: String): Boolean {
+        if (year == null) return true
+        val named = periods(title)
+        return named.isEmpty() || year in named
+    }
+
+    fun supportsYear(year: Int?, title: String, paragraphs: List<String>, linkedPublicationDate: String? = null): Boolean {
+        if (year == null) return true
+        val named = periods(title)
+        if (named.isNotEmpty()) return year in named
+        val inText = paragraphs.flatMap(::periods)
+        if (inText.isNotEmpty()) return year in inText
+        val dates = (sequenceOf(title) + paragraphs.asSequence()).flatMap { yearToken.findAll(it) }.map { it.value.toInt() }.toSet()
+        if (dates.isNotEmpty()) return dates.any { it in year..year + 1 }
+        // An explicitly linked companion notice may rely on the primary article's period.
+        val linkedYear = linkedPublicationDate?.take(4)?.toIntOrNull() ?: return false
+        return linkedYear in year..year + 1
+    }
 
     private val filler = setOf("hien", "tai", "hay", "nao", "toi", "cho", "co", "gi", "khong", "vay", "voi", "thi", "uit", "qua", "the", "what", "which", "where", "when", "this", "now", "my")
     private data class Result(val item: CampusDocument, val score: Double, val fullMatch: Boolean)

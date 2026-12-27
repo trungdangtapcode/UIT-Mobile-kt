@@ -97,6 +97,14 @@ class StudentGradesTest {
         assertNull(StudentGrades.selectTerm(terms, StudentQuestions.parse("GPA"), at))
         val selected = question.copy(selectedTerm = next.semesterName)
         assertEquals(next, StudentGrades.selectTerm(terms, StudentQuestions.parse("Nếu được 10?", selected), at))
+        val historical = question.copy(year = "2025", selectedTerm = old.semesterName)
+        for (prompt in listOf("GPA kỳ này lớn hơn 9 thì sao?", "My GPA this semester", "GPA ki nay", "Current term GPA")) {
+            val currentQuery = StudentQuestions.parse(prompt, historical)
+            assertNull(currentQuery.term)
+            assertNull(currentQuery.year)
+            assertNull(currentQuery.selectedTerm)
+            assertEquals(current, StudentGrades.selectTerm(listOf(old, current), currentQuery, at))
+        }
         val ambiguous = grades().copy(transcript = AcademicTranscript(listOf(old, old)))
         assertEquals(GradeBlock.UNKNOWN_TERM, StudentGrades.project(ambiguous, old.semesterName, emptyMap()).blocked)
         val partial = grades(listOf(course("A", 1, 6.0)), emptyList())
@@ -145,6 +153,12 @@ class StudentGradesTest {
         kinds.forEach { (prompt, kind) -> assertEquals(kind, StudentQuestions.parse(prompt).kind, prompt) }
         assertFalse(StudentQuestions.routedPrivately("Summarize the deadline from this post"))
         assertFalse(StudentQuestions.routedPrivately("Quy định GPA học bổng là gì?"))
+        assertTrue(StudentQuestions.routedPrivately("GPA mình 8.2 có đủ điều kiện nhận học bổng không?"))
+        assertTrue(StudentQuestions.routedPrivately("CPA em 8,2 xin được học bổng không?"))
+        assertTrue(StudentQuestions.routedPrivately("GPA minh du dieu kien hoc bong khong?"))
+        assertTrue(StudentQuestions.routedPrivately("GPA8.2 xin học bổng được không?"))
+        assertFalse(StudentQuestions.routedPrivately("How to find the GPA policy for this scholarship?"))
+        assertTrue(StudentQuestions.routedPrivately("Scholarship eligibility for a GPA of 8.2?"))
         assertTrue(StudentQuestions.routedPrivately("GPA của tôi có đủ điều kiện không?"))
         assertTrue(StudentQuestions.routedPrivately("My deadlines"))
         assertTrue(StudentQuestions.routedPrivately("Số tài khoản của tôi 00000000"))

@@ -58,6 +58,22 @@ class AssignmentReminderNotificationTest {
         assertTrue(manager.activeNotifications.isEmpty())
     }
 
+    @Test fun generalDeadlineAndGroupedAssignmentActionsCannotReplaceEachOtherOrExposeAnAccountId() {
+        val app = RuntimeEnvironment.getApplication()
+        val general = requireNotNull(deadlineNotificationAction(app))
+        val assignment = requireNotNull(deadlineNotificationAction(app, account.id))
+        assertNotEquals(general, assignment)
+        assertEquals(general, deadlineNotificationAction(app))
+        for (action in listOf(general, assignment)) {
+            val launch = shadowOf(action).savedIntent
+            assertEquals("deadlines", WidgetRoute.read(launch)?.destination)
+            assertFalse(launch.dataString.orEmpty().contains(account.id))
+            assertTrue(action.isImmutable)
+        }
+        assertNull(shadowOf(general).savedIntent.data?.getQueryParameter("reminder"))
+        assertEquals(assignmentReminderKey(account.id), shadowOf(assignment).savedIntent.data?.getQueryParameter("reminder"))
+    }
+
     @Test fun mutedChannelPreventsDelivery() {
         val app = RuntimeEnvironment.getApplication()
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)

@@ -48,4 +48,9 @@
         <item>T7</item>
         <item>CN</item>
     </string-array>
+    <string name="calendar_partial">Chưa cập nhật được lịch %1$s. Hạn nộp có thể đã thay đổi.</string>
+    <string name="calendar_stale">Bản lưu · Cần kiểm tra lại</string>
+    <string name="transcript_summary_only">Portal chỉ trả điểm tổng hợp. Hãy cập nhật để xem chi tiết học kỳ.</string>
+    <string name="transcript_older_rows">Portal chỉ cập nhật điểm tổng hợp. Chi tiết học kỳ được lưu lúc %2$s ngày %1$s.</string>
+    <string name="transcript_undated_rows">Portal chỉ cập nhật điểm tổng hợp. Chưa xác định được thời điểm lưu chi tiết học kỳ.</string>
 </resources>

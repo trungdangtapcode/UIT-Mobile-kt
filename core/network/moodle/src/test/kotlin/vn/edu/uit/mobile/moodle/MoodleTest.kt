@@ -115,6 +115,14 @@ class MoodleTest {
         assertEquals(listOf(12L), people.map { it.long("id") })
     }
 
+    @Test fun `empty discussion markup is distinct from an unavailable or incomplete page`() {
+        val parser = HtmlMoodleParser("https://courses.uit.edu.vn")
+        assertTrue(parser.forums("""<div class="forumnodiscuss alert alert-info">No discussions</div>""").isEmpty())
+        assertThrows(InvalidResponseException::class.java) { parser.forums("<div>Unavailable</div>") }
+        assertThrows(InvalidResponseException::class.java) { parser.forums("""<tr class="discussion"></tr><div data-region="discussion-list-item">No link</div>""") }
+        assertThrows(InvalidResponseException::class.java) { Json.parseToJsonElement("""{"warnings":[]}""").requiredRows("courses") }
+    }
+
     @Test fun `forum cmid fallback parses discussion without forum instance id`() {
         val parser = HtmlMoodleParser("https://courses.uit.edu.vn")
         val rows = parser.forums("""<table><tr class="discussion"><td><a href="/mod/forum/discuss.php?d=8">Announcement</a></td></tr></table>""")

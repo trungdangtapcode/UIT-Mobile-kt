@@ -18,11 +18,12 @@ import vn.edu.uit.mobile.moodle.*
 import vn.edu.uit.mobile.network.*
 
 class VaultAccountRepository(private val vault: SessionStore, private val store: SnapshotStore, private val materials: File? = null, private val onRemove: (String) -> Unit = {}) : AccountRepository {
+    private val updates = Mutex()
     override val accounts: Flow<List<Account>> = vault.sessions.map { sessions -> sessions.map { it.account } }
-    override suspend fun saveSessions(sessions: List<PortalSession>) {
+    override suspend fun saveSessions(sessions: List<PortalSession>) = updates.withLock {
         vault.save(sessions)
     }
-    override suspend fun remove(accountId: String) {
+    override suspend fun remove(accountId: String) = updates.withLock {
         vault.remove(accountId)
         // Once the session is removed, cancellation must not skip its local-data cleanup.
         withContext(NonCancellable + Dispatchers.IO) {
@@ -39,6 +40,16 @@ class VaultAccountRepository(private val vault: SessionStore, private val store:
     }
 }
 
+/** Removal waits for an in-progress write. A writer queued behind deletion must recheck the account. */
+internal class AccountSnapshotStore(private val vault: SessionStore, private val delegate: SnapshotStore) : SnapshotStore by delegate {
+    private val writes = Mutex()
+    override suspend fun write(accountId: String, snapshot: PortalSnapshot) = writes.withLock {
+        if (vault.sessions.first().none { it.account.id == accountId }) throw SessionExpiredException()
+        delegate.write(accountId, snapshot)
+    }
+    override suspend fun delete(accountId: String) = writes.withLock { delegate.delete(accountId) }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class OfflinePortalRepository(
     private val vault: SessionStore,
@@ -48,21 +59,29 @@ class OfflinePortalRepository(
     private val transportFactory: (PortalSession) -> PortalTransport = { SafePortalTransport(it) }
 ) : PortalRepository {
     private val mutex = Mutex()
+    override val studentContext: StudentContextSource = AccountStudentContext(vault, store, mutex, dispatchers, transportFactory)
     private val state = MutableStateFlow(SyncState())
     override val syncState: StateFlow<SyncState> = state.asStateFlow()
     override val snapshot: Flow<PortalSnapshot> = vault.sessions.flatMapLatest { sessions ->
         if (sessions.isEmpty()) {
             flowOf(PortalSnapshot())
         } else {
+            // Academic records, profile and services must come from the same session. A
+            // missing section on the first Portal account never selects a second student.
+            val academicIndex = sessions.indexOfFirst { it.account.portal == PortalType.UIT_PORTAL }.takeIf { it >= 0 }
+                ?: sessions.indexOfFirst { it.account.portal == PortalType.DAA }
             combine(sessions.map { store.observe(it.account.id) }) { entries ->
+                val academic = entries.getOrNull(academicIndex)
+                val now = Clock.System.now().epochSeconds
                 PortalSnapshot(
                     courses = entries.flatMap { it.courses }, timetable = entries.flatMap { it.timetable }, notices = entries.flatMap { it.notices },
-                    exams = entries.flatMap { it.exams }, events = entries.flatMap { it.events }, announcements = entries.flatMap { it.announcements }.sortedByDescending { it.createdAt },
-                    transcript = entries.firstOrNull { it.transcript.semesters.isNotEmpty() }?.transcript ?: AcademicTranscript(),
-                    profile = entries.firstOrNull { it.profile.studentId.isNotEmpty() }?.profile ?: StudentProfile(),
+                    exams = entries.flatMap { it.exams }, events = entries.flatMap { it.events }.map { it.displayedAt(now) }.sortedBy { it.start }, announcements = entries.flatMap { it.announcements }.sortedByDescending { it.createdAt },
+                    transcript = academic?.transcript ?: AcademicTranscript(),
+                    profile = academic?.profile ?: StudentProfile(),
                     sections = entries.flatMap { it.sections.entries }.associate { it.toPair() }, assignments = entries.flatMap { it.assignments },
+                    calendarMonths = entries.flatMap { it.calendarMonths },
                     courseNews = entries.flatMap { it.courseNews }.sortedByDescending { it.created },
-                    studentServices = entries.firstNotNullOfOrNull { it.studentServices },
+                    studentServices = academic?.studentServices,
                     daaSearchSources = sessions.indices.filter { sessions[it].account.portal == PortalType.DAA }.map { DaaSearchSource(sessions[it].account.id, entries[it].announcements, entries[it].notices) },
                     portalLinked = sessions.any { it.account.portal == PortalType.UIT_PORTAL },
                     grades = entries.flatMap { it.grades.entries }.associate { it.toPair() }, updatedAt = entries.maxOfOrNull { it.updatedAt } ?: 0
@@ -78,93 +97,54 @@ class OfflinePortalRepository(
                 for (session in vault.sessions.first()) {
                     transportFactory(session).use { transport ->
                         var cached = store.read(session.account.id)
-                        suspend fun update(block: suspend () -> PortalSnapshot) {
+                        suspend fun save(snapshot: PortalSnapshot, refreshed: Boolean = true) {
+                            val next = if (refreshed) snapshot.copy(updatedAt = Clock.System.now().epochSeconds) else snapshot
+                            if (next == cached) return
+                            if (session !in vault.sessions.first()) throw SessionExpiredException()
+                            store.write(session.account.id, next)
+                            cached = next
+                        }
+                        fun recordError(cause: AppError) {
+                            if (error != AppError.SessionExpired) error = cause
+                            if (cause == AppError.SessionExpired) throw SessionExpiredException()
+                        }
+                        suspend fun update(section: StudentSection? = null, block: suspend () -> PortalSnapshot): Boolean {
                             when (val result = appResult(session.account.portal) { block() }) {
-                                is AppResult.Success -> {
-                                    cached = result.data.copy(updatedAt = Clock.System.now().epochSeconds)
-                                    store.write(session.account.id, cached)
-                                }
+                                is AppResult.Success -> save(if (section == null) result.data else result.data.recordRead(section, Clock.System.now().epochSeconds))
                                 is AppResult.Failure -> {
-                                    error = result.error
-                                    if (result.error == AppError.SessionExpired) throw SessionExpiredException()
+                                    if (section != null) save(cached.recordRead(section, 0, result.error), refreshed = false)
+                                    recordError(result.error)
+                                    return false
                                 }
                             }
+                            return true
                         }
+                        val calendarStart = today().let { LocalDate(it.year, it.monthNumber, 1) }
+                        var calendarChecked = false
+                        var coursesChecked = false
                         val result = appResult(session.account.portal) {
                             if (session.account.portal == PortalType.MOODLE) {
                                 val api = MoodleGateway(transport)
-                                update { cached.copy(courses = api.courses()) }
-                                val date = today()
-                                val month = LocalDate(date.year, date.monthNumber, 1)
-                                val events = mutableListOf<CalendarEvent>()
-                                var loaded = false
-                                for (delta in 0..2) {
-                                    val m = month.plus(delta, DateTimeUnit.MONTH)
-                                    when (val calendar = appResult(PortalType.MOODLE) { api.calendar(m.year, m.monthNumber) }) {
-                                        is AppResult.Success -> {
-                                            loaded = true
-                                            events += calendar.data
-                                        }
-                                        is AppResult.Failure -> {
-                                            error = calendar.error
-                                            if (calendar.error == AppError.SessionExpired) throw SessionExpiredException()
-                                        }
-                                    }
+                                val catalogLoaded = update { cached.copy(courses = api.courses()) }
+                                val reads = api.readCalendar(calendarStart, SYNC_MONTHS)
+                                calendarChecked = true
+                                val loaded = reads.any { it.result is AppResult.Success }
+                                if (loaded || catalogLoaded || cached.events.isNotEmpty() || cached.calendarMonths.isNotEmpty()) {
+                                    val at = Clock.System.now().epochSeconds
+                                    val failure = reads.mapNotNull { (it.result as? AppResult.Failure)?.error }.lastOrNull()
+                                    save(cached.mergeCalendar(session.account.id, reads, at).recordRead(StudentSection.DEADLINES, at, failure), loaded)
                                 }
-                                if (loaded) update { cached.copy(events = events.distinctBy { it.key }) }
-                                // Limit expensive detail syncs to current courses and four concurrent calls.
-                                val limit = kotlinx.coroutines.sync.Semaphore(4)
-                                val details = coroutineScope {
-                                    cached.courses.filter { it.classification !in setOf("past", "hidden", "future") && !it.hidden }.map { course ->
-                                        async {
-                                            limit.acquire()
-                                            try {
-                                                val gradeResult = appResult(PortalType.MOODLE) { api.grades(course.id) }
-                                                val newsResult = appResult(PortalType.MOODLE) {
-                                                    val sections = api.sections(course.id)
-                                                    val news = sections.flatMap { it.modules }.filter { it.type == "forum" && Regex("thông báo|announcement|tin tức|news", RegexOption.IGNORE_CASE).containsMatchIn(it.name) }
-                                                    news.flatMap { api.discussions(it) }
-                                                }
-                                                Triple(course, gradeResult, newsResult)
-                                            } finally {
-                                                limit.release()
-                                            }
-                                        }
-                                    }.awaitAll()
-                                }
-                                val grades = cached.grades.toMutableMap()
-                                var gradesLoaded = false
-                                val news = mutableListOf<Discussion>()
-                                var newsLoaded = false
-                                for ((course, gradeResult, newsResult) in details) {
-                                    when (gradeResult) {
-                                        is AppResult.Success -> {
-                                            gradesLoaded = true
-                                            grades["${course.accountId}:${course.id}"] = gradeResult.data
-                                        }
-                                        is AppResult.Failure -> {
-                                            if (gradeResult.error == AppError.SessionExpired) throw SessionExpiredException()
-                                            error = gradeResult.error
-                                        }
-                                    }
-                                    when (newsResult) {
-                                        is AppResult.Success -> {
-                                            newsLoaded = true
-                                            news += newsResult.data
-                                        }
-                                        is AppResult.Failure -> {
-                                            if (newsResult.error == AppError.SessionExpired) throw SessionExpiredException()
-                                            error = newsResult.error
-                                        }
-                                    }
-                                }
-                                if (gradesLoaded || newsLoaded) update { cached.copy(grades = grades, courseNews = if (newsLoaded) news.distinctBy { it.id } else cached.courseNews) }
+                                reads.forEach { read -> (read.result as? AppResult.Failure)?.let { recordError(it.error) } }
+                                val details = api.refreshCourses(session.account.id, cached, catalogLoaded)
+                                save(details.snapshot, details.anySuccess)
+                                coursesChecked = true
+                                details.error?.let(::recordError)
                             } else if (session.account.portal == PortalType.UIT_PORTAL) {
                                 val api = UitPortalClient(transport)
-                                update { cached.copy(timetable = api.timetable()) }
+                                update(StudentSection.TIMETABLE) { cached.copy(timetable = api.timetable()) }
                                 update { cached.copy(exams = api.exams()) }
                                 update { cached.copy(profile = api.profile()) }
-                                update { cached.copy(transcript = api.transcript()) }
+                                update(StudentSection.GRADES) { cached.withTranscript(api.transcript()) }
                             } else {
                                 val api = DaaClient(transport)
                                 update { cached.copy(timetable = api.timetable()) }
@@ -175,7 +155,26 @@ class OfflinePortalRepository(
                                 update { cached.copy(transcript = api.transcript()) }
                             }
                         }
-                        if (result is AppResult.Failure) error = result.error
+                        if (result is AppResult.Failure) {
+                            if (error != AppError.SessionExpired) error = result.error
+                            if (result.error == AppError.SessionExpired && session in vault.sessions.first()) {
+                                val sections = when (session.account.portal) {
+                                    PortalType.UIT_PORTAL -> listOf(StudentSection.TIMETABLE, StudentSection.GRADES, StudentSection.TUITION)
+                                    PortalType.MOODLE -> listOf(StudentSection.DEADLINES)
+                                    PortalType.DAA -> emptyList()
+                                }
+                                var retained = cached
+                                if (session.account.portal == PortalType.MOODLE) {
+                                    if (!calendarChecked) {
+                                        retained = retained.mergeCalendar(session.account.id, failedCalendar(calendarStart, SYNC_MONTHS, result.error), 0)
+                                    }
+                                    if (!coursesChecked) {
+                                        retained = retained.copy(courseNews = retained.courseNews.map { it.copy(stale = true) })
+                                    }
+                                }
+                                save(sections.fold(retained) { data, section -> data.recordRead(section, 0, result.error) }, refreshed = false)
+                            }
+                        }
                     }
                 }
             } catch (e: CancellationException) {
@@ -252,17 +251,14 @@ class OfflinePortalRepository(
                 is AppResult.Success -> {
                     services = result.data
                     issues.remove(key)
+                    if (key == "tuition") cached = cached.recordRead(StudentSection.TUITION, Clock.System.now().epochSeconds)
                     persist()
                     true
                 }
                 is AppResult.Failure -> {
                     firstError = firstError ?: result.error
-                    val failure = when (val error = result.error) {
-                        AppError.SessionExpired -> ServiceFailureKind.SIGN_IN
-                        AppError.NetworkOffline -> ServiceFailureKind.NETWORK
-                        is AppError.PortalUnavailable -> if (error.code == "invalidresponse") ServiceFailureKind.INVALID_RESPONSE else ServiceFailureKind.UNAVAILABLE
-                        else -> ServiceFailureKind.UNAVAILABLE
-                    }
+                    val failure = result.error.asServiceFailure()
+                    if (key == "tuition") cached = cached.recordRead(StudentSection.TUITION, 0, result.error)
                     issues[key] = ServiceIssue(key, failure)
                     persist()
                     failure != ServiceFailureKind.SIGN_IN
@@ -292,19 +288,29 @@ class OfflinePortalRepository(
             firstError?.let { AppResult.Failure(it) } ?: AppResult.Success(Unit)
         }
     }
-    override suspend fun calendar(year: Int, month: Int): AppResult<Unit, AppError> = appResult(PortalType.MOODLE) {
-        require(year in 1970..9998 && month in 1..12)
+    override suspend fun calendar(year: Int, month: Int): AppResult<Unit, AppError> = withContext(dispatchers.io) {
+        if (year !in 1970..9998 || month !in 1..12) return@withContext AppResult.Failure(AppError.ValidationError("Invalid calendar month"))
         val first = LocalDate(year, month, 1)
-        val start = dateAt(first, LocalTime(0, 0))
-        val end = dateAt(first.plus(1, DateTimeUnit.MONTH), LocalTime(0, 0))
-        for (session in vault.sessions.first().filter { it.account.portal == PortalType.MOODLE }) {
-            transportFactory(session).use { transport ->
-                val events = MoodleGateway(transport).calendar(year, month)
-                mutex.withLock {
-                    val old = store.read(session.account.id)
-                    store.write(session.account.id, old.copy(events = (old.events.filterNot { it.start >= start && it.start < end } + events).distinctBy { it.key }))
+        mutex.withLock {
+            var error: AppError? = null
+            for (session in vault.sessions.first().filter { it.account.portal == PortalType.MOODLE }) {
+                val account = session.account.id
+                val result = appResult(PortalType.MOODLE) {
+                    val reads = transportFactory(session).use { MoodleGateway(it).readCalendar(first, 1) }
+                    val old = store.read(account)
+                    if (session !in vault.sessions.first()) throw SessionExpiredException()
+                    val at = Clock.System.now().epochSeconds
+                    val failure = (reads.single().result as? AppResult.Failure)?.error
+                    store.write(account, old.mergeCalendar(account, reads, at).recordRead(StudentSection.DEADLINES, at, failure))
+                    reads.single().result
                 }
+                val failure = when (result) {
+                    is AppResult.Failure -> result.error
+                    is AppResult.Success -> (result.data as? AppResult.Failure)?.error
+                }
+                if (failure != null && error != AppError.SessionExpired) error = failure
             }
+            error?.let { AppResult.Failure(it) } ?: AppResult.Success(Unit)
         }
     }
     private suspend fun <T> withCourse(course: Course, block: suspend (MoodleGateway, PortalTransport) -> T): AppResult<T, AppError> = appResult(PortalType.MOODLE) {
@@ -343,7 +349,11 @@ class OfflinePortalRepository(
                 course.accountId,
                 old.copy(
                     events = old.events.map { event ->
-                        if (event.courseId == course.id && event.assignmentId == assignment.id) event.copy(submitted = status.submitted, needsAction = !status.submitted) else event
+                        if (event.accountId == course.accountId && event.courseId == course.id && event.assignmentId == assignment.id) {
+                            event.withExtension(status, Clock.System.now().epochSeconds).copy(submitted = status.submitted, needsAction = !status.submitted)
+                        } else {
+                            event
+                        }
                     }
                 )
             )
@@ -385,8 +395,8 @@ class OfflinePortalRepository(
 class UitGraph(context: Context) {
     private val app = context.applicationContext
     val database = UitDatabase.create(app)
-    val store: SnapshotStore = RoomSnapshotStore(database)
     val vault = EncryptedSessionVault(app)
+    val store: SnapshotStore = AccountSnapshotStore(vault, RoomSnapshotStore(database))
     private val studyStorage = StudyPrivateStorage(app)
     private val bookmarkStorage = StudyPrivateStorage(app, "bookmarks", "uit.bookmarks.v1")
     private val workloadStorage = StudyPrivateStorage(app, "workload", "uit.workload.v1")

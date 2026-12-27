@@ -2,19 +2,28 @@
 
 A standalone Android phone app for UIT Moodle and the current UIT student portal.
 The app builds from this repository and connects directly to the UIT services.
-See the [Privacy Policy and Terms of Use draft](docs/PRIVACY-AND-TERMS.md),
-[NOTICE](NOTICE) for third-party attributions, and the
+Read the [Privacy Policy](https://trungdangtapcode.github.io/uit-mobile/privacy/) or the
+[Vietnamese version](https://trungdangtapcode.github.io/uit-mobile/privacy/vi/). The
+[repository copy](docs/PRIVACY-AND-TERMS.md) is available alongside the
+[proposed Terms of Use](docs/TERMS-OF-USE.md).
+See [NOTICE](NOTICE) for third-party attributions and the
 [implementation plan](docs/plan/README.md) for the project's original design.
 The [SE114 Deep Links seminar](docs/seminars/se114-deep-links/README.md)
 includes the slides, Beamer sources, teaching notes, and phone demonstration.
 
 The app has five destinations: Today, Schedule, Courses, Deadlines & Inbox, and
 Academic. It supports current UIT SSO and linked undergraduate/graduate legacy
-Moodle accounts. Sign-in uses a temporary WebView; passwords stay inside the
-portal. Moodle and UIT Portal sessions are encrypted with an Android Keystore AES-256-GCM
+Moodle accounts. Courses and Portal use a temporary sign-in WebView. The
+separate Forum sign-in form handles credentials in memory. Moodle and UIT
+Portal sessions are encrypted with an Android Keystore AES-256-GCM
 key before being stored in DataStore.
 
 ## Interface and previews
+
+To read the policy offline before signing in, tap the profile icon and choose
+**Privacy policy**. If you have already connected an account, open the settings
+icon in Profile and choose **Privacy policy**. The reader includes shortcuts to
+the data removal instructions and the developer contact.
 
 Tap the toolbar account icon to view the linked student's **Profile**, including
 personal, family, academic, health and insurance information. Account management
@@ -68,16 +77,19 @@ Direct semantic/RRF modes. See [measured research](docs/research/COURSE-RETRIEVA
 and [the original remaining gates](docs/research/SEMANTIC-COURSE-SEARCH.md#november-5-implementation-increment).
 Issue #52 remains open for page-aware PDF navigation and broader evaluation.
 
-[UIT Assistant](docs/UIT-ASSISTANT.md) adds encrypted local workspaces, multi-turn
-questions over selected official notices, read-only search/read tools, inspectable
-citations and editable local checklists. It uses the existing direct/gateway AI
-connection. Selected public [Forum context](docs/FORUM-AI.md) is available. Personal academic
-context and course documents in general chat remain later phases in the [broader design](docs/research/UIT-ASSISTANT.md). See the
-[evaluation record](docs/research/UIT-ASSISTANT-EVALUATION.md) for live verification
-and provider-access limits.
-The [real-source acceptance questions](docs/UIT-ASSISTANT-LIVE-TESTS.md) cover
-public discovery, the PVComBank change and pending personal-context/GPA checks;
-they distinguish researched sources from app test results.
+[UIT Assistant](docs/UIT-ASSISTANT.md) supports two ways to check an answer.
+
+- **Public UIT sources** can search selected feeds, CTSV archives and the public
+  Forum. Without an AI connection, online workspaces show original excerpts and
+  dates. A configured AI service can summarize public evidence. A [pinned Forum
+  topic](docs/FORUM-AI.md) stays within its selected post window.
+- **My UIT data** uses a chosen account and explicit permissions for grades,
+  classes, deadlines or tuition. Questions and calculations run on the phone
+  without an AI key. Reported grades and editable what-if results are separate.
+
+See the [real-source questions](docs/UIT-ASSISTANT-LIVE-TESTS.md) and
+[measured results](docs/research/ASSISTANT-DISCOVERY-EVALUATION.md) for the
+tested cases, source coverage and remaining device and provider checks.
 
 **Knowledge maps** creates an editable concept map from explicitly selected
 course text, with labeled directed relationships and inspectable source copies.
@@ -147,8 +159,13 @@ environment-variable tips and the distinction from CI emulator/device tests.
 
 ## Behavior
 
-* Screens observe Room snapshots immediately. Refreshes replace data in
-  transactions; failed requests retain previously cached portal data.
+* Screens observe Room snapshots immediately. A partial refresh keeps earlier
+  deadlines for failed months and news for failed course forums. Stale items
+  remain labeled until a successful read replaces them. Calendar retry is
+  available from Today, Schedule and Inbox.
+* [Phone motion](docs/design/PHONE-MOTION.md) shows date changes, selected
+  tabs and the return from a Forum topic. The system animation duration scale
+  controls transitions.
 * Authenticated requests are restricted to HTTPS and their exact portal origin.
   Every redirect is checked before cookies are attached. A 303 after a write is
   followed with GET; writes are never replayed across 307/308 redirects.

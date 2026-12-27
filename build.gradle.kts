@@ -31,11 +31,14 @@ val pythonCommand = if (System.getProperty("os.name").lowercase().contains("win"
 val verifyArchitecture by tasks.registering(Exec::class) {
     commandLine(pythonCommand, "scripts/check-architecture.py")
 }
+val verifyPrivacyPolicy by tasks.registering(Exec::class) {
+    commandLine(pythonCommand, "scripts/render-privacy-policy.py", "--check")
+}
 val verifyStudyGateway by tasks.registering(Exec::class) {
     commandLine(pythonCommand, "-m", "unittest", "discover", "-s", "server")
 }
 tasks.named("check") { dependsOn(verifyArchitecture, ktlintCheck, detektCheck) }
-tasks.named("check") { dependsOn(verifyStudyGateway) }
+tasks.named("check") { dependsOn(verifyStudyGateway, verifyPrivacyPolicy) }
 
 tasks.named("check") {
     dependsOn(":core:common:test", ":core:domain:test", ":core:network:common:test", ":core:network:moodle:test", ":core:network:daa:test", ":core:network:forum:test")

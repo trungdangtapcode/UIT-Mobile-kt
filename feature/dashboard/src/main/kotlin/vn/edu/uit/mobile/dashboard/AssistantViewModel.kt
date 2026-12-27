@@ -119,6 +119,7 @@ class AssistantViewModel(private val repository: AssistantRepository, private va
         }
     }
     fun refresh() = action { announcements.refresh() }
+    fun enableSource(source: AnnouncementSource) = action { announcements.configure(source, true) }
     fun configure(mode: StudyConnectionMode, endpoint: String, token: String, model: String) = action(AssistantProblem.CONNECTION) {
         stop()
         when (mode) {
@@ -136,13 +137,18 @@ class AssistantViewModel(private val repository: AssistantRepository, private va
     fun dismiss() {
         mutable.update { it.copy(problem = null, diagnostic = null) }
     }
-    fun ask(question: String, language: String) {
+    fun ask(question: String, language: String, searchOnly: Boolean = false) {
         val id = state.value.selected ?: return
         if (state.value.busy) return
         mutable.update { it.copy(busy = true, progress = AssistantProgress("thinking"), problem = null, diagnostic = null) }
         request = viewModelScope.launch {
             try {
-                repository.ask(id, question, language) { progress -> mutable.update { it.copy(progress = progress) } }
+                val publish: (AssistantProgress) -> Unit = { progress -> mutable.update { it.copy(progress = progress) } }
+                if (!searchOnly && state.value.connection.configured) {
+                    repository.ask(id, question, language, publish)
+                } else {
+                    repository.search(id, question, language, publish)
+                }
             } catch (_: TimeoutCancellationException) {
                 mutable.update { it.copy(problem = AssistantProblem.TIMEOUT, diagnostic = ChatGptDiagnostic(0, "assistant_timeout", operation = "assistant", phase = "tool_loop")) }
             } catch (e: CancellationException) {

@@ -62,6 +62,50 @@ class AnnouncementRepositoryTest {
         assertTrue(repo.state.value.pending.isEmpty())
     }
 
+    @Test fun discoveryDoesNotConsumeNewAlertsEvenWhenTheArticleHasNoTextOrTheAppRestarts() = runTest {
+        for (body in listOf("<p>Registration is open.</p>", """<img src="/uploads/notice.jpg">""")) {
+            val remote = Remote().apply { items = listOf(item("baseline")) }
+            val storage = Memory()
+            val inbox = LocalAnnouncementRepository(remote, storage) { now }
+            inbox.alerts(true)
+            inbox.refresh()
+            val new = item("registration")
+            remote.items += new
+            remote.body = body
+            val chat = LocalAssistantRepository(AssistantMemory(), inbox, { error("No model") })
+            val id = chat.create("Notices", AssistantScope(online = true))
+            chat.search(id, "registration", "English")
+            assertTrue(inbox.state.value.items.single { it.url == new.url }.unread)
+            if (body.startsWith("<img")) assertTrue(chat.library.value.workspaces.single().turns.single().evidence.isEmpty())
+            val restored = LocalAnnouncementRepository(remote, storage) { now }
+            restored.refresh()
+            assertEquals(setOf(new.url), restored.state.value.pending)
+            restored.acknowledge(setOf(new.url))
+            restored.refresh()
+            assertTrue(restored.state.value.pending.isEmpty())
+        }
+    }
+
+    @Test fun discoveryRespectsAnExplicitReadAndRetainsTheFeedBaselineForCorrections() = runTest {
+        val remote = Remote().apply { items = listOf(item("baseline")) }
+        val inbox = LocalAnnouncementRepository(remote, Memory()) { now }
+        inbox.alerts(true)
+        inbox.refresh()
+        val new = item("new")
+        remote.items += new
+        inbox.readDiscovered(new)
+        inbox.markRead(new.url)
+        inbox.refresh()
+        assertTrue(inbox.state.value.pending.isEmpty())
+        remote.body = "<p>Corrected deadline</p>"
+        repeat(2) { inbox.readDiscovered(new) }
+        inbox.refresh()
+        assertEquals(setOf(new.url), inbox.state.value.pending)
+        inbox.acknowledge(setOf(new.url))
+        inbox.refresh()
+        assertTrue(inbox.state.value.pending.isEmpty())
+    }
+
     @Test fun partialFailureKeepsCachedArticlesAndOtherSourcesStillAdvance() = runTest {
         val remote = Remote().apply { items = listOf(item("portal"), item("ctsv", AnnouncementSource.CTSV)) }
         val repo = LocalAnnouncementRepository(remote, Memory()) { now }

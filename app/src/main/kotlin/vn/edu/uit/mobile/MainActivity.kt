@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.os.BundleCompat
 import androidx.lifecycle.ViewModel
@@ -267,12 +268,17 @@ private fun UitShell(
     var showAccounts by rememberSaveable { mutableStateOf(false) }
     var showProfile by rememberSaveable { mutableStateOf(false) }
     var profileAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    fun dismissAssistantAndAnnouncements() {
+        returnToAssistant = false
+        showAssistant = false
+        assistantSeed = null
+        assistant.stop()
+        showAnnouncements = false
+        announcementTarget = null
+    }
     fun openProfile(account: vn.edu.uit.mobile.model.Account? = null) {
         val navigate = {
-            returnToAssistant = false
-            showAssistant = false
-            assistant.stop()
-            showAnnouncements = false
+            dismissAssistantAndAnnouncements()
             showBookmarks = false
             returnToBookmarks = false
             returnToSearch = false
@@ -303,14 +309,9 @@ private fun UitShell(
         showSearch = false
         closeProfile()
         showAccounts = false
+        if (route.destination != "profile") dismissAssistantAndAnnouncements()
         when (route.destination) {
             "schedule" -> {
-                returnToAssistant = false
-                showAssistant = false
-                assistantSeed = null
-                assistant.stop()
-                showAnnouncements = false
-                announcementTarget = null
                 selected = 1
                 schedule.onIntent(ScheduleIntent.FocusDate(route.date?.let(kotlinx.datetime.LocalDate::parse) ?: today()))
             }
@@ -329,10 +330,7 @@ private fun UitShell(
     WorkspaceFrame(
         selected, { destination ->
             val navigate = {
-                returnToAssistant = false
-                showAssistant = false
-                assistant.stop()
-                showAnnouncements = false
+                dismissAssistantAndAnnouncements()
                 forum.close()
                 selected = destination
                 showBookmarks = false
@@ -349,10 +347,7 @@ private fun UitShell(
         errorMessage = sync.error?.text(),
         onSearch = {
             val navigate = {
-                returnToAssistant = false
-                showAssistant = false
-                assistant.stop()
-                showAnnouncements = false
+                dismissAssistantAndAnnouncements()
                 showBookmarks = false
                 returnToBookmarks = false
                 returnToSearch = false
@@ -368,10 +363,11 @@ private fun UitShell(
                 val forumSeed = assistantSeed?.takeIf { it.startsWith("forum:") }?.split(':')?.let { parts ->
                     if (parts.size == 4) AssistantForumScope(parts[1].toLong(), parts[2].toInt(), parts[3].toInt()) else null
                 }
+                val studentChat = repository.studentContext?.let { source -> ownedViewModel { StudentChatViewModel(source) } }
                 AssistantScreen(assistant, {
                     showAssistant = false
                     assistantSeed = null
-                }, initialUrl = assistantSeed.takeIf { forumSeed == null }, initialForum = forumSeed, uma = uma, onUmaLogin = onUmaLogin) { url ->
+                }, initialUrl = assistantSeed.takeIf { forumSeed == null }, initialForum = forumSeed, uma = uma, onUmaLogin = onUmaLogin, studentChat = studentChat, onAccounts = { showAccounts = true }) { url ->
                     showAssistant = false
                     assistantSeed = null
                     returnToAssistant = true
@@ -530,7 +526,7 @@ private fun UitShell(
     if (showAccounts) {
         ModalBottomSheet(shape = TechnicalShapes.Dialog, onDismissRequest = { showAccounts = false }) {
             Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                SectionHeading("Accounts & appearance", "Your connected portals and workspace preferences")
+                SectionHeading(stringResource(R.string.account_sheet_title), stringResource(R.string.account_sheet_detail))
                 accountContent()
             }
         }

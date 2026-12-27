@@ -4,19 +4,50 @@ import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import vn.edu.uit.mobile.domain.*
 
-internal data class AssistantRunResult(val facts: List<AssistantFact>, val evidence: List<AssistantEvidence>, val events: List<AssistantToolEvent>, val model: String, val coverage: String, val forumCoverage: AssistantForumCoverage?)
+internal data class AssistantRunResult(val facts: List<AssistantFact>, val evidence: List<AssistantEvidence>, val events: List<AssistantToolEvent>, val model: String, val coverage: String, val forumCoverage: AssistantForumCoverage?, val discovery: AssistantDiscoveryReport? = null)
 
 /** Bounded client-owned Responses loop. Provider output never executes as code or arbitrary HTTP. */
-internal class AssistantRunner(private val model: AssistantModel, private val announcements: AnnouncementRepository, private val forum: AssistantForumSource) {
+internal class AssistantRunner(private val model: AssistantModel?, private val announcements: AnnouncementRepository, private val forum: AssistantForumSource) {
     suspend fun run(workspace: AssistantWorkspace, question: String, language: String, guard: suspend () -> Unit, progress: (AssistantProgress) -> Unit): AssistantRunResult = withTimeout(180000) {
         announcements.initialize()
-        val tools = AssistantContextTools(announcements, workspace.scope, forum)
+        val scope = workspace.scope
+        val previous = workspace.turns.filter { it.status == AssistantTurnStatus.COMPLETE && !StudentQuestions.routedPrivately(it.question) }
+            .takeLast(3).fold("") { context, turn -> CampusVocabulary.query(turn.question, context).text }
+        val enabledAtStart = scope.sources.filter { announcements.state.value.sources.getValue(it).enabled }
+        suspend fun validateScope() {
+            currentCoroutineContext().ensureActive()
+            guard()
+            check(enabledAtStart.all { announcements.state.value.sources.getValue(it).enabled }) { "Source scope changed" }
+        }
+        val discovery = if (scope.online) AssistantDiscovery(announcements, forum, scope, question, previous, ::validateScope, progress) else null
+        val tools = AssistantContextTools(announcements, scope, forum, discovery)
+        if (model == null) {
+            val search = requireNotNull(discovery)
+            val facts = search.searchExcerpts()
+            validateScope()
+            val supporting = search.relevantEvidence()
+            AssistantRules.verify(facts, supporting)
+            return@withTimeout AssistantRunResult(
+                facts,
+                supporting,
+                listOf(AssistantToolEvent("search_uit", search.matchCount), AssistantToolEvent("read_uit_source", search.evidence.size)),
+                "",
+                tools.coverage(),
+                null,
+                search.report()
+            )
+        }
         val input = mutableListOf<JsonElement>()
         input += buildJsonObject {
             put("role", "user")
             put("content", "Workspace coverage: " + tools.coverage())
         }
-        workspace.turns.filter { it.status == AssistantTurnStatus.COMPLETE }.takeLast(3).forEach { turn ->
+        workspace.turns.filter { turn ->
+            turn.status == AssistantTurnStatus.COMPLETE &&
+                turn.model.isNotBlank() &&
+                !StudentQuestions.routedPrivately(turn.question) &&
+                turn.evidence.all { it.source == null || it.source in enabledAtStart }
+        }.takeLast(3).forEach { turn ->
             input += buildJsonObject {
                 put("role", "user")
                 put("content", turn.question)
@@ -37,13 +68,13 @@ internal class AssistantRunner(private val model: AssistantModel, private val an
         var repaired = false
         repeat(AssistantRules.MAX_STEPS) { step ->
             currentCoroutineContext().ensureActive()
-            guard()
+            validateScope()
             if (input.sumOf { it.toString().toByteArray(Charsets.UTF_8).size } > 110000) throw StudyAiException("Context limit reached", ChatGptDiagnostic(0, "assistant_context_limit", operation = "assistant", phase = "tool_loop"))
             progress(AssistantProgress("thinking"))
-            val data = model.stream(AssistantProtocol.payload(JsonArray(input), step, language)) { json ->
+            val data = model.stream(AssistantProtocol.payload(JsonArray(input), step, language, scope.online)) { json ->
                 progress(AssistantProgress("writing", draft = AssistantDraft.text(json)))
             }
-            guard()
+            validateScope()
             // Clear an unverified preview before validation, repair or tool execution.
             progress(AssistantProgress("verifying"))
             val output = AssistantProtocol.output(data)
@@ -56,7 +87,7 @@ internal class AssistantRunner(private val model: AssistantModel, private val an
                     AssistantRules.verify(facts, tools.evidence)
                     require(facts.none { it.kind == AssistantFactKind.FACT } || tools.evidence.isNotEmpty())
                     require(tools.sourcesEnabled())
-                    return@withTimeout AssistantRunResult(facts, tools.evidence, events, data.getValue("model").jsonPrimitive.content.take(100), tools.coverage(), tools.forumCoverage)
+                    return@withTimeout AssistantRunResult(facts, tools.evidence, events, data.getValue("model").jsonPrimitive.content.take(100), tools.coverage(), tools.forumCoverage, discovery?.report())
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: StudyAiException) {
@@ -79,12 +110,12 @@ internal class AssistantRunner(private val model: AssistantModel, private val an
                     require(id.length in 1..160 && seenCalls.add(id))
                     val name = call.getValue("name").jsonPrimitive.content
                     if (call["namespace"]?.jsonPrimitive?.contentOrNull?.let { it == "uit" } == false) throw StudyAiException("Unsupported tool namespace", ChatGptDiagnostic(0, "unsupported_tool_namespace", operation = "assistant", phase = "tool_dispatch"))
-                    if (name !in AssistantProtocol.toolNames) throw StudyAiException("Unsupported tool", ChatGptDiagnostic(0, "unsupported_tool", operation = "assistant", phase = "tool_dispatch"))
+                    if (name !in AssistantProtocol.toolNames(scope.online)) throw StudyAiException("Unsupported tool", ChatGptDiagnostic(0, "unsupported_tool", operation = "assistant", phase = "tool_dispatch"))
                     val arguments = call.getValue("arguments").jsonPrimitive.content
                     require(arguments.length <= 1000)
                     calls++
                     progress(AssistantProgress(name))
-                    guard()
+                    validateScope()
                     val result = try {
                         tools.call(name, Json.parseToJsonElement(arguments).jsonObject)
                     } catch (e: CancellationException) {
@@ -92,7 +123,7 @@ internal class AssistantRunner(private val model: AssistantModel, private val an
                     } catch (_: Exception) {
                         "{\"error\":\"Selected source unavailable, arguments invalid, or evidence budget reached. Narrow the request or report UNKNOWN.\"}" to 0
                     }
-                    guard()
+                    validateScope()
                     events += AssistantToolEvent(name, result.second)
                     progress(AssistantProgress(name, result.second))
                     input += buildJsonObject {

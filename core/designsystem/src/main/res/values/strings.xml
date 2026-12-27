@@ -50,4 +50,9 @@
         <item>Sa</item>
         <item>Su</item>
     </string-array>
+    <string name="calendar_partial">Calendar update failed for %1$s. Deadlines may have changed.</string>
+    <string name="calendar_stale">Saved deadline · Check for updates</string>
+    <string name="transcript_summary_only">Portal returned only a GPA summary. Refresh for semester details.</string>
+    <string name="transcript_older_rows">Portal updated the summary only. Semester details were saved on %1$s at %2$s.</string>
+    <string name="transcript_undated_rows">Portal updated the summary only. The saved semester details have no verified timestamp.</string>
 </resources>

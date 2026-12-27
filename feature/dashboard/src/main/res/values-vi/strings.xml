@@ -27,4 +27,5 @@
     <string name="dash_manage_accounts">Quản lý tài khoản liên kết</string>
     <string name="dash_library">Thư viện</string>
     <string name="dash_refresh">Làm mới dữ liệu</string>
+    <string name="dash_cached_news">%1$s · Bản lưu chưa cập nhật</string>
 </resources>

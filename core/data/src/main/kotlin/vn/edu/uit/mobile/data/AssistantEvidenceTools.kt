@@ -13,7 +13,7 @@ internal class AssistantEvidenceTools(private val repository: AnnouncementReposi
     private fun allowed(item: OfficialAnnouncement) = item.source in scope.sources && (scope.urls.isEmpty() || item.url in scope.urls) && repository.state.value.sources.getValue(item.source).enabled
     fun coverage(): String = buildJsonObject {
         put("asOfVietnam", java.time.ZonedDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).toString())
-        put("scope", "Public announcements in the downloaded cache only; private student records and attachments are not included.")
+        put("scope", if (scope.online) "Selected public UIT sources and bounded anonymous discovery." else "Public announcements in the downloaded cache only; private student records and attachments are not included.")
         put("cachedCount", repository.state.value.items.count(::allowed))
         put("selectedUrls", scope.urls.size)
         put(
@@ -38,11 +38,9 @@ internal class AssistantEvidenceTools(private val repository: AnnouncementReposi
             "search_announcements" -> {
                 require(args.keys == setOf("query"))
                 val query = args.getValue("query").jsonPrimitive.content.also { require(it.length <= 200) }
-                val tokens = announcementText(query).split(' ').filter { it.isNotBlank() }.distinct()
-                val items = repository.state.value.items.filter(::allowed).map { item ->
-                    val text = announcementText(item.title + " " + item.excerpt)
-                    item to tokens.count { it in text }
-                }.filter { tokens.isEmpty() || it.second > 0 }.sortedWith(compareByDescending<Pair<OfficialAnnouncement, Int>> { it.second }.thenByDescending { it.first.publishedDate }).take(10).map { it.first }
+                val catalog = repository.state.value.items.filter(::allowed).associateBy { it.url }
+                val ranked = CampusRanking.rank(CampusVocabulary.query(query), publicDocuments(catalog.values))
+                val items = ranked.take(10).map { catalog.getValue(it.id) }
                 val result = buildJsonObject {
                     put("coverage", Json.parseToJsonElement(coverage()))
                     put(
@@ -74,53 +72,74 @@ internal class AssistantEvidenceTools(private val repository: AnnouncementReposi
                 require(evidence.size < AssistantRules.ANNOUNCEMENTS)
                 val loaded = repository.open(url)
                 require(allowed(loaded.item)) { "Source scope changed" }
-                val doc = Ksoup.parseBodyFragment(loaded.item.bodyHtml)
-                // Preserve visible lists/tables as ordered text; no images or links are fetched.
-                doc.select("script,style,form").remove()
-                val mediaMissing = doc.select("img,iframe,object,embed,a[href$=.pdf]").isNotEmpty()
-                doc.select("br").forEach { it.after("\n") }
-                doc.select("p,li,tr,h1,h2,h3,h4,blockquote,pre").forEach { it.after("\n") }
-                val text = doc.wholeText().lines().map(AssistantRules::normalize).filter { it.isNotBlank() }
-                var remaining = 32000 - totalChars - otherChars()
-                require(remaining >= 8) { "Evidence budget reached" }
-                val paragraphs = buildList {
-                    for (passage in text.flatMap { it.chunked(AssistantRules.MAX_PASSAGE) }.take(AssistantRules.MAX_PARAGRAPHS)) {
-                        if (remaining <= 0) break
-                        val excerpt = passage.take(remaining)
-                        add(excerpt)
-                        remaining -= excerpt.length
-                    }
-                }
-                require(paragraphs.isNotEmpty()) { "No supported text extracted" }
-                val chars = paragraphs.sumOf { it.length }
-                totalChars += chars
-                val value = AssistantEvidence(id, url, loaded.item.source, loaded.item.title, loaded.item.publishedDate, loaded.item.bodySavedAt, assistantSourceVersion(loaded.item), paragraphs, loaded.offline, mediaMissing || text.sumOf { it.length } > chars)
+                val value = extract(id, loaded, 32000 - totalChars - otherChars())
+                totalChars += value.paragraphs.sumOf(String::length)
                 evidence[id] = value
-                encode(value) to paragraphs.size
+                encode(value) to value.paragraphs.size
             }
             else -> error("Tool unavailable")
         }
     }
-    private fun encode(item: AssistantEvidence) = buildJsonObject {
-        put("id", item.id)
-        put("title", item.title)
-        put("source", requireNotNull(item.source).name)
-        put("url", item.url)
-        put("publicationDate", item.publishedDate)
-        put("fetchedAt", item.fetchedAt)
-        put("version", item.version)
-        put("offline", item.offline)
-        put("partialTextOrUnprocessedMedia", item.abbreviated)
-        put(
-            "paragraphs",
-            JsonArray(
-                item.paragraphs.mapIndexed { index, text ->
-                    buildJsonObject {
-                        put("paragraph", index)
-                        put("text", text)
-                    }
+
+    internal companion object {
+        fun publicDocuments(items: Collection<OfficialAnnouncement>): List<CampusDocument> {
+            var remaining = 320_000
+            return items.map { notice ->
+                val body = if (remaining > 0 && notice.bodyHtml.isNotBlank()) {
+                    val text = Ksoup.parseBodyFragment(notice.bodyHtml).text().take(minOf(remaining, 16_000))
+                    remaining -= text.length
+                    text
+                } else {
+                    ""
                 }
+                CampusDocument(notice.url, notice.title, notice.excerpt.take(700), notice.publishedDate, body, notice.changed)
+            }
+        }
+
+        fun extract(id: String, loaded: AnnouncementDocument, budget: Int): AssistantEvidence {
+            val doc = Ksoup.parseBodyFragment(loaded.item.bodyHtml)
+            // Preserve visible lists/tables as ordered text; no images or links are fetched.
+            doc.select("script,style,form").remove()
+            val mediaMissing = doc.select("img,iframe,object,embed,a[href$=.pdf]").isNotEmpty()
+            doc.select("br").forEach { it.after("\n") }
+            doc.select("p,li,tr,h1,h2,h3,h4,blockquote,pre").forEach { it.after("\n") }
+            val text = doc.wholeText().lines().map(AssistantRules::normalize).filter { it.isNotBlank() }
+            var remaining = budget
+            require(remaining >= 8) { "Evidence budget reached" }
+            val paragraphs = buildList {
+                for (passage in text.flatMap { it.chunked(AssistantRules.MAX_PASSAGE) }.take(AssistantRules.MAX_PARAGRAPHS)) {
+                    if (remaining <= 0) break
+                    val excerpt = passage.take(remaining)
+                    add(excerpt)
+                    remaining -= excerpt.length
+                }
+            }
+            require(paragraphs.isNotEmpty()) { "No supported text extracted" }
+            val chars = paragraphs.sumOf { it.length }
+            return AssistantEvidence(id, loaded.item.url, loaded.item.source, loaded.item.title, loaded.item.publishedDate, loaded.item.bodySavedAt, assistantSourceVersion(loaded.item), paragraphs, loaded.offline, mediaMissing || text.sumOf { it.length } > chars)
+        }
+
+        fun encode(item: AssistantEvidence) = buildJsonObject {
+            put("id", item.id)
+            put("title", item.title)
+            put("source", requireNotNull(item.source).name)
+            put("url", item.url)
+            put("publicationDate", item.publishedDate)
+            put("fetchedAt", item.fetchedAt)
+            put("version", item.version)
+            put("offline", item.offline)
+            put("partialTextOrUnprocessedMedia", item.abbreviated)
+            put(
+                "paragraphs",
+                JsonArray(
+                    item.paragraphs.mapIndexed { index, text ->
+                        buildJsonObject {
+                            put("paragraph", index)
+                            put("text", text)
+                        }
+                    }
+                )
             )
-        )
-    }.toString()
+        }.toString()
+    }
 }

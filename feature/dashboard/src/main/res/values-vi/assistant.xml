@@ -9,7 +9,7 @@
     <string name="as_action_error">Chưa thực hiện được thao tác. Kiểm tra workspace đã chọn và thử lại.</string>
     <string name="as_dismiss">Đóng</string>
     <string name="as_reset">Xóa toàn bộ lịch sử trợ lý</string>
-    <string name="as_intro">Hỏi về thông báo chính thức của UIT. Tạo workspace theo chủ đề và kiểm tra nguồn cho từng câu trả lời.</string>
+    <string name="as_intro">Chọn nguồn thông báo UIT và bật tìm kiếm Forum công khai nếu cần. Bạn có thể xem trích đoạn trực tuyến khi chưa kết nối AI. Dữ liệu cá nhân được tách riêng.</string>
     <string name="as_public_only">Workspace đọc thông báo công khai đã chọn và bài Forum công khai được đính kèm. Không bao gồm hồ sơ cá nhân, tài liệu môn học, topic riêng hay tin nhắn.</string>
     <string name="as_create">Tạo workspace</string>
     <string name="as_setup">Thiết lập kết nối AI</string>

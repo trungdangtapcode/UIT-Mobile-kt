@@ -69,6 +69,11 @@ class ScheduleViewModel(private val repository: PortalRepository, accounts: Acco
         }
     }
     private var pendingCalendarExport: Pair<Long, CalendarExportPlan>? = null
+    fun retryCalendar(months: List<CalendarMonthSync>) {
+        viewModelScope.launch {
+            months.filter { it.failed }.distinctBy { it.year to it.month }.forEach { repository.calendar(it.year, it.month) }
+        }
+    }
     private fun validateCalendar(plan: CalendarExportPlan, session: Long = state.value.calendarSession) {
         check(session == state.value.calendarSession)
         check(plan.entries.isNotEmpty())
@@ -249,14 +254,15 @@ class ScheduleViewModel(private val repository: PortalRepository, accounts: Acco
                     showingWorkload = true
                 }
             },
-            revision?.let { { showingRevision = true } }
+            revision?.let { { showingRevision = true } },
+            onRetryCalendar = viewModel::retryCalendar
         )
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ScheduleContent(state: ScheduleState, onIntent: (ScheduleIntent) -> Unit = {}, onCourse: (Course) -> Unit = {}, onExport: (() -> Unit)? = null, onFreeTime: (() -> Unit)? = null, onShareImage: (() -> Unit)? = null, onWorkload: (() -> Unit)? = null, onRevision: (() -> Unit)? = null) {
+fun ScheduleContent(state: ScheduleState, onIntent: (ScheduleIntent) -> Unit = {}, onCourse: (Course) -> Unit = {}, onExport: (() -> Unit)? = null, onFreeTime: (() -> Unit)? = null, onShareImage: (() -> Unit)? = null, onWorkload: (() -> Unit)? = null, onRevision: (() -> Unit)? = null, onRetryCalendar: (List<CalendarMonthSync>) -> Unit = {}) {
     var selected by remember { mutableStateOf<ScheduleEntry?>(null) }
     var semesters by remember { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf("All events") }
@@ -279,6 +285,22 @@ fun ScheduleContent(state: ScheduleState, onIntent: (ScheduleIntent) -> Unit = {
         "Month" -> month.plus(1, DateTimeUnit.MONTH).minus(1, DateTimeUnit.DAY)
         "Week" -> week.plus(6, DateTimeUnit.DAY)
         else -> first
+    }
+    // Returning to Today should preserve the chosen mode and filters while
+    // ending an in-flight transition, even if today happens to be one day away.
+    var jump by remember { mutableIntStateOf(0) }
+    val agendaMotion = key(mode, state.focusRequest, jump) {
+        rememberPaneMotion(first) { previous, selectedDate ->
+            val days = previous.daysUntil(selectedDate)
+            when {
+                mode == "Day" && kotlin.math.abs(days) == 1 -> days
+                mode == "Week" && kotlin.math.abs(days) == 7 -> days / 7
+                else -> 0
+            }
+        }
+    }
+    val visibleMonths = state.snapshot.calendarMonths.filter {
+        it.year == first.year && it.month == first.monthNumber || it.year == last.year && it.month == last.monthNumber
     }
     val all = remember(state.snapshot, first, last) { GetUnifiedScheduleUseCase()(state.snapshot, first, last) }
     val entries = all.filter {
@@ -319,16 +341,20 @@ fun ScheduleContent(state: ScheduleState, onIntent: (ScheduleIntent) -> Unit = {
                             }, shape = TechnicalShapes.Control, label = { Text(modeLabel(label)) })
                         }
                     }
-                    TextButton(shape = TechnicalShapes.Control, onClick = { onIntent(ScheduleIntent.Date(today())) }) { Text(stringResource(R.string.sched_today)) }
+                    TextButton(shape = TechnicalShapes.Control, onClick = {
+                        jump++
+                        onIntent(ScheduleIntent.Date(today()))
+                    }) { Text(stringResource(R.string.sched_today)) }
                 }
                 if (mode == "Day") {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val dateBar = key(week, state.focusRequest, jump) { Modifier.daySelection(state.anchor.dayOfWeek.isoDayNumber - 1) }
+                    Row(Modifier.fillMaxWidth().then(dateBar), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         repeat(7) { offset ->
                             val date = week.plus(offset, DateTimeUnit.DAY)
                             val active = date == state.anchor
                             val dayDescription = stringResource(R.string.sched_show_day, date.toString())
                             Column(
-                                Modifier.weight(1f).clip(TechnicalShapes.Control).background(if (active) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                Modifier.weight(1f).clip(TechnicalShapes.Control)
                                     .clickable { onIntent(ScheduleIntent.Date(date)) }.padding(vertical = 10.dp).semantics {
                                         this.selected = active
                                         contentDescription = dayDescription
@@ -336,8 +362,8 @@ fun ScheduleContent(state: ScheduleState, onIntent: (ScheduleIntent) -> Unit = {
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(shortWeekday(date.dayOfWeek), style = MaterialTheme.typography.labelSmall, color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("${date.dayOfMonth}", style = MaterialTheme.typography.titleMedium, color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                                Text(shortWeekday(date.dayOfWeek), style = MaterialTheme.typography.labelSmall, color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("${date.dayOfMonth}", style = MaterialTheme.typography.titleMedium, color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                             }
                         }
                     }
@@ -370,10 +396,16 @@ fun ScheduleContent(state: ScheduleState, onIntent: (ScheduleIntent) -> Unit = {
                 }
             }
         }
-        if (entries.isEmpty()) item { EmptyState(stringResource(R.string.sched_empty_title), stringResource(R.string.sched_empty_body, modeLabel(mode))) }
+        if (visibleMonths.any { it.failed }) {
+            item { CalendarSyncNotice(visibleMonths) { onRetryCalendar(visibleMonths) } }
+        } else if (entries.isEmpty()) {
+            item { EmptyState(stringResource(R.string.sched_empty_title), stringResource(R.string.sched_empty_body, modeLabel(mode)), modifier = agendaMotion) }
+        }
         entries.groupBy { dateText(it.start) }.forEach { (date, rows) ->
-            item(key = "date:$date") { SectionHeading(friendlyDate(LocalDate.parse(date)), if (mode == "Week") stringResource(R.string.sched_week_count, rows.size) else null) }
-            rows.forEach { entry -> item(key = entry.key) { ScheduleCard(entry) { selected = entry } } }
+            item(key = "date:$date") {
+                Box(agendaMotion) { SectionHeading(friendlyDate(LocalDate.parse(date)), if (mode == "Week") stringResource(R.string.sched_week_count, rows.size) else null) }
+            }
+            rows.forEach { entry -> item(key = entry.key) { ScheduleCard(entry, agendaMotion) { selected = entry } } }
         }
     }
     selected?.let { entry ->

@@ -63,6 +63,11 @@ fun UmaContent(
     var selected by remember(state.selected) { mutableStateOf(state.selected) }
     val sourceLabels = state.selected.map { sourceName(it) }
     val scroll = rememberLazyListState()
+    val latest = state.turns.lastOrNull()
+    val questionMotion = rememberPaneMotion(latest?.id, vertical = true) { _, id -> if (id != null && latest?.status == UmaTurnStatus.RUNNING) 1 else 0 }
+    val answerMotion = key(latest?.id) {
+        rememberPaneMotion(latest?.status, vertical = true) { from, _ -> if (from == UmaTurnStatus.RUNNING) 1 else 0 }
+    }
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
     LaunchedEffect(state.turns.lastOrNull()?.id) { if (state.turns.isNotEmpty()) scroll.animateScrollToItem(state.turns.lastIndex) }
@@ -144,7 +149,8 @@ fun UmaContent(
             }
             items(state.turns, key = { it.id }) { turn ->
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    val motion = if (turn.id == latest?.id) questionMotion else Modifier
+                    Row(motion.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         Surface(Modifier.fillMaxWidth(.88f), shape = TechnicalShapes.Panel, color = MaterialTheme.colorScheme.primaryContainer) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(stringResource(R.string.uma_you), style = MaterialTheme.typography.labelSmall)
@@ -162,9 +168,11 @@ fun UmaContent(
                             Text(stringResource(R.string.uma_waiting), style = MaterialTheme.typography.bodyMedium)
                         }
                         UmaTurnStatus.COMPLETE -> turn.answer?.let { answer ->
-                            UmaAnswerContent(answer, onLink) { suggestion ->
-                                question = suggestion.question
-                                suggestionId = suggestion.id
+                            Column(if (turn.id == latest?.id) answerMotion else Modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                UmaAnswerContent(answer, onLink) { suggestion ->
+                                    question = suggestion.question
+                                    suggestionId = suggestion.id
+                                }
                             }
                             TextButton({ scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("UMA", answer.text))) } }) { Text(stringResource(R.string.uma_copy)) }
                         }

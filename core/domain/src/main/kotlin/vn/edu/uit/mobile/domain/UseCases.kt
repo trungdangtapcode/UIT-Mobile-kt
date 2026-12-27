@@ -87,7 +87,7 @@ class GetUnifiedScheduleUseCase(private val linker: CourseCrossLinker = CourseCr
 class CalculateDeadlineRemindersUseCase {
     operator fun invoke(events: List<CalendarEvent>, sent: Set<String>, now: Long): List<DeadlineReminder> = events.mapNotNull { event ->
         val remaining = event.start - now
-        if (!event.deadline || !event.needsAction || remaining <= 0 || remaining > 86400) return@mapNotNull null
+        if (event.stale || !event.deadline || !event.needsAction || remaining <= 0 || remaining > 86400) return@mapNotNull null
         val hours = if (remaining <= 3600) 1 else 24
         val key = "${event.key}:${event.start}:$hours"
         if (key in sent) null else DeadlineReminder(key, event, hours)

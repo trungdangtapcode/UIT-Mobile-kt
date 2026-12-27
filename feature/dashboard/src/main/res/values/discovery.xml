@@ -1,0 +1,28 @@
+<resources>
+    <string name="as_public_search">Search public UIT sources online</string>
+    <string name="as_public_forum">UIT notices and public Forum</string>
+    <string name="as_public_online_help">Check recent and archived notices in the selected feeds. A search can miss older posts and information in attachments.</string>
+    <string name="as_discovery_forum">Include public Forum topics</string>
+    <string name="as_discovery_forum_help">Forum receives public topic phrases, such as “scholarship”. Only the opening post and supported public links are read.</string>
+    <string name="as_discovery_prompt">Ask about scholarships, registration dates or campus notices. Open a source to check its date and exact wording.</string>
+    <string name="as_forum_searching">Checking public Forum posts…</string>
+    <string name="as_no_excerpt">No matching passage could be verified. Try a different phrase or check your selected sources.</string>
+    <string name="as_search_only">Search returns source excerpts. Connect AI in settings for a written answer.</string>
+    <string name="as_local_excerpts">Original excerpts</string>
+    <string name="as_some_sources">Some results or attachments were outside the search window.</string>
+    <string name="as_found_sources">Sources checked</string>
+    <string name="as_zero_results">No matches in the sources searched.</string>
+    <string name="as_incomplete">Some sources could not be checked. Results may be incomplete.</string>
+    <string name="as_no_network">Could not reach the selected sources. Check your connection and retry.</string>
+    <string name="as_rate_limit">The source asked us to wait. Try again later.</string>
+    <string name="as_search_disabled">Selected sources are disabled. Open announcement settings to enable them.</string>
+    <string name="as_ctsv_search">CTSV receives only public topic phrases from the app vocabulary. The complete question stays out of UIT search requests.</string>
+    <string name="as_enable_public">Enable %1$s in Announcements</string>
+    <string name="as_link_enabled">Select this source to include it in this workspace.</string>
+    <string name="as_search_privacy">Search shows excerpts from public sources. Public chat history and evidence are saved on this device across sign-ins.</string>
+    <string name="as_saved_excerpt">Saved excerpt · refresh unavailable</string>
+    <string name="as_excerpt_caution">Check the publication date and audience in the original notice.</string>
+    <string name="as_without_ai">Find excerpts without AI</string>
+    <string name="as_other_year">The available sources could not confirm the requested academic year. Check the year or try another source.</string>
+    <string name="as_private_history">This earlier exchange may contain personal information. Its contents are hidden in public chat and excluded from AI requests.</string>
+</resources>

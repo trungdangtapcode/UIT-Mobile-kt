@@ -57,6 +57,48 @@ class WorkspaceDesignTest {
         compose.onNodeWithText("Machine Learning").assertIsDisplayed()
     }
 
+    @Test fun rapidCalendarNavigationKeepsOnlyTheLatestDayInSemantics() {
+        var schedule by mutableStateOf(ScheduleState(data.snapshot, LocalDate(2026, 10, 26)))
+        compose.setContent {
+            Frame(1) {
+                ScheduleContent(schedule, onIntent = { intent ->
+                    if (intent is ScheduleIntent.Date) schedule = schedule.copy(anchor = intent.date)
+                })
+            }
+        }
+        compose.mainClock.autoAdvance = false
+        try {
+            for (day in listOf(27, 28, 27)) {
+                compose.onNodeWithContentDescription("Show schedule for 2026-10-$day").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+                compose.waitForIdle()
+                compose.mainClock.advanceTimeBy(48)
+                compose.onNodeWithContentDescription("Show schedule for 2026-10-$day").assertIsSelected()
+            }
+            compose.onNodeWithText("Advanced Database Systems").assertDoesNotExist()
+            compose.onNodeWithText("Machine Learning").assertIsDisplayed()
+            compose.runOnIdle { schedule = schedule.copy(anchor = LocalDate(2026, 11, 1), focusRequest = 1) }
+            compose.mainClock.advanceTimeBy(48)
+            compose.onNodeWithContentDescription("Show schedule for 2026-11-01").assertIsSelected()
+            compose.onNodeWithText("Machine Learning").assertDoesNotExist()
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test fun calendarFailureKeepsTheCachedAgendaAndRetriesTheDisplayedMonth() {
+        val date = LocalDate(2026, 10, 26)
+        val gap = CalendarMonthSync("fixture", 2026, 10, 1234, true)
+        val snapshot = data.snapshot.copy(calendarMonths = listOf(gap, gap.copy(month = 11)))
+        var retried = emptyList<CalendarMonthSync>()
+        compose.setContent {
+            Frame(1) { ScheduleContent(ScheduleState(snapshot, date), onRetryCalendar = { retried = it }) }
+        }
+        compose.onNodeWithText("Calendar update failed for 10/2026.", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Retry").performClick()
+        assertEquals(listOf(gap), retried)
+        compose.onNodeWithText("Advanced Database Systems").performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun documentsOfferImagePreviewAndDisableDocumentsWithoutAnUpload() {
         var opened: String? = null
         compose.setContent { Frame(4) { StudentProfileContent(StudentProfilePreviewData.state, onOpenScan = { opened = it }) } }

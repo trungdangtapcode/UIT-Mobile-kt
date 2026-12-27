@@ -1,11 +1,19 @@
 package vn.edu.uit.mobile.domain
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.datetime.LocalDate
 import vn.edu.uit.mobile.common.*
 import vn.edu.uit.mobile.model.*
 
 data class SyncState(val syncing: Boolean = false, val error: AppError? = null)
+
+/** The same upcoming months requested by a full workspace refresh. */
+fun List<CalendarMonthSync>.upcomingFailures(date: LocalDate): List<CalendarMonthSync> = filter {
+    it.failed && ((it.year - date.year) * 12 + it.month - date.monthNumber) in 0..2
+}
+
 interface PortalRepository {
+    val studentContext: StudentContextSource? get() = null
     val snapshot: Flow<PortalSnapshot>
     val syncState: Flow<SyncState>
     suspend fun calendar(year: Int, month: Int): AppResult<Unit, AppError>

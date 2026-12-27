@@ -36,6 +36,7 @@ class AssistantForumViewModelTest {
         var fail = false
         var creates = 0
         var sends = 0
+        var searches = 0
         var failure: Exception? = null
         override suspend fun initialize() = Unit
         override suspend fun inspectForum(scope: AssistantForumScope): AssistantForumCoverage {
@@ -51,6 +52,9 @@ class AssistantForumViewModelTest {
         override suspend fun ask(id: String, question: String, language: String, progress: (AssistantProgress) -> Unit) {
             sends++
             failure?.let { throw it }
+        }
+        override suspend fun search(id: String, question: String, language: String, progress: (AssistantProgress) -> Unit) {
+            searches++
         }
         override suspend fun rename(id: String, name: String) = Unit
         override suspend fun delete(id: String) = Unit
@@ -74,6 +78,19 @@ class AssistantForumViewModelTest {
             }
         } as StudyAiRepository
         return AssistantViewModel(repo, study, announcements).also { store.put("assistant", it) }
+    }
+
+    @Test fun explicitExcerptsUseNoProviderEvenWithAnActiveConnection() = runTest(dispatcher) {
+        val repo = Repo()
+        val vm = vm(repo)
+        runCurrent()
+        vm.select("workspace")
+        assertTrue(vm.state.value.connection.configured)
+        vm.ask("University notice", "English", searchOnly = true)
+        advanceUntilIdle()
+        assertEquals(1, repo.searches)
+        assertEquals(0, repo.sends)
+        assertTrue(vm.state.value.connection.configured)
     }
 
     @Test fun typedRequestFailuresStayDistinctAndNeverRetryAutomatically() = runTest(dispatcher) {

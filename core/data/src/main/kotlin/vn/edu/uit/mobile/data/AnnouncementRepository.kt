@@ -77,7 +77,7 @@ class LocalAnnouncementRepository(
                     val listed = (first.items + second?.items.orEmpty()).distinctBy { it.url }
                     // Revalidate a rotating bounded set of opened articles, including saved older notices.
                     // A correction need not change the list title or publication date.
-                    val tracked = state.value.items.filter { it.source == source && it.bodyHtml.isNotEmpty() }
+                    val tracked = state.value.items.filter { it.source == source && it.bodyHtml.isNotEmpty() && it.revisionBeforeDiscovery != "" }
                         .sortedBy { it.bodySavedAt }.take(8)
                     var detailFailed = false
                     val refreshed = tracked.map { cached ->
@@ -110,21 +110,43 @@ class LocalAnnouncementRepository(
             }
         }
     }
-    private fun merge(source: AnnouncementSource, incoming: List<OfficialAnnouncement>, alert: Boolean, nextPage: Int, more: Boolean, checkedAt: Long) {
+    private fun merge(source: AnnouncementSource, incoming: List<OfficialAnnouncement>, alert: Boolean, nextPage: Int, more: Boolean, checkedAt: Long, feedSync: Boolean = true) {
         val old = state.value
         val previous = old.items.associateBy { it.url }
         val pending = old.pending.toMutableSet()
-        val previousGroups = old.items.map { it.groupKey }.toSet()
+        val previousGroups = old.items.filterNot { it.revisionBeforeDiscovery == "" }.map { it.groupKey }.toSet()
         val threshold = java.time.Instant.ofEpochSecond(old.sources.getValue(source).checkedAt).atZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate().minusDays(1).toString()
         val merged = incoming.map { remoteItem ->
             val prior = previous[remoteItem.url]
-            val item = if (prior == null) remoteItem else remoteItem.copy(bodyHtml = remoteItem.bodyHtml.ifEmpty { prior.bodyHtml }, bodySavedAt = remoteItem.bodySavedAt.takeIf { it > 0 } ?: prior.bodySavedAt, readRevision = prior.readRevision, saved = prior.saved, reminderAt = prior.reminderAt, reminderDelivered = prior.reminderDelivered, changed = prior.changed || remoteItem.title != prior.title || remoteItem.excerpt != prior.excerpt || remoteItem.bodyHtml.isNotEmpty() && prior.bodyHtml.isNotEmpty() && remoteItem.bodyHtml != prior.bodyHtml)
-            if (alert &&
-                old.alertsEnabled &&
-                (prior == null && item.publishedDate >= threshold && item.publishedDate.isNotBlank() && item.groupKey !in previousGroups || prior != null && item.revision != prior.revision)
-            ) {
-                pending += item.url
+            val firstObservation = prior == null || prior.revisionBeforeDiscovery == ""
+            val item = if (prior == null) {
+                remoteItem
+            } else {
+                remoteItem.copy(
+                    bodyHtml = remoteItem.bodyHtml.ifEmpty { prior.bodyHtml },
+                    bodySavedAt = remoteItem.bodySavedAt.takeIf { it > 0 } ?: prior.bodySavedAt,
+                    readRevision = prior.readRevision,
+                    saved = prior.saved,
+                    reminderAt = prior.reminderAt,
+                    reminderDelivered = prior.reminderDelivered,
+                    changed = prior.changed ||
+                        !firstObservation &&
+                        (
+                            remoteItem.title != prior.title ||
+                                remoteItem.excerpt != prior.excerpt ||
+                                remoteItem.bodyHtml.isNotEmpty() &&
+                                prior.bodyHtml.isNotEmpty() &&
+                                remoteItem.bodyHtml != prior.bodyHtml
+                            ),
+                    revisionBeforeDiscovery = if (feedSync) null else prior.revisionBeforeDiscovery
+                )
             }
+            val eligible = if (firstObservation) {
+                item.publishedDate.isNotBlank() && item.publishedDate >= threshold && item.groupKey !in previousGroups
+            } else {
+                item.revision != (prior?.revisionBeforeDiscovery ?: prior?.revision)
+            }
+            if (alert && old.alertsEnabled && item.unread && eligible) pending += item.url
             item
         }
         val all = (merged + old.items.filter { it.url !in incoming.map { n -> n.url }.toSet() }).sortedWith(compareByDescending<OfficialAnnouncement> { it.saved || it.reminderAt > 0 && !it.reminderDelivered }.thenByDescending { it.publishedDate }).take(800)
@@ -139,7 +161,7 @@ class LocalAnnouncementRepository(
             require(status.enabled && status.more)
             try {
                 val result = remote.list(source, status.nextPage)
-                mutex.withLock { if (generation == token) merge(source, result.items, false, status.nextPage + 1, result.more, status.checkedAt) }
+                mutex.withLock { if (generation == token) merge(source, result.items, false, status.nextPage + 1, result.more, status.checkedAt, feedSync = false) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -184,8 +206,23 @@ class LocalAnnouncementRepository(
             val item = mutex.withLock {
                 check(generation == token) { "Announcement session changed" }
                 check(fetched.url == url && fetched.source == old.source)
-                val latest = state.value.items.firstOrNull { it.url == url } ?: discovered ?: error("Announcement no longer available")
-                val updated = fetched.copy(readRevision = latest.readRevision, saved = latest.saved, reminderAt = latest.reminderAt, reminderDelivered = latest.reminderDelivered, changed = latest.changed || latest.bodyHtml.isNotEmpty() && latest.bodyHtml != fetched.bodyHtml)
+                val cached = state.value.items.firstOrNull { it.url == url }
+                val latest = cached ?: discovered ?: error("Announcement no longer available")
+                // Reading candidates (even uncitable ones) is independent of acknowledging a feed change.
+                val baseline = when {
+                    discovered == null || latest.revisionBeforeDiscovery != null -> latest.revisionBeforeDiscovery
+                    cached == null -> ""
+                    cached.bodyHtml.isEmpty() -> cached.copy(bodyHtml = fetched.bodyHtml).revision
+                    else -> cached.revision
+                }
+                val updated = fetched.copy(
+                    readRevision = latest.readRevision,
+                    saved = latest.saved,
+                    reminderAt = latest.reminderAt,
+                    reminderDelivered = latest.reminderDelivered,
+                    changed = latest.changed || latest.bodyHtml.isNotEmpty() && latest.bodyHtml != fetched.bodyHtml,
+                    revisionBeforeDiscovery = baseline
+                )
                 // Bound complete article bodies separately from the metadata archive.
                 var bodies = 0
                 val items = (listOf(updated) + state.value.items.filterNot { it.url == url }).map {
@@ -212,7 +249,7 @@ class LocalAnnouncementRepository(
     }
     override suspend fun markRead(url: String, revision: String?) = change {
         if (revision != null && it.items.firstOrNull { item -> item.url == url }?.revision != revision) return@change it
-        it.copy(items = it.items.map { item -> if (item.url == url) item.copy(readRevision = item.revision, changed = false) else item }, pending = it.pending - url)
+        it.copy(items = it.items.map { item -> if (item.url == url) item.copy(readRevision = item.revision, changed = false, revisionBeforeDiscovery = null) else item }, pending = it.pending - url)
     }
     override suspend fun save(url: String, saved: Boolean) = change { inbox ->
         require(!saved || inbox.items.count { it.saved && it.url != url } < 100)
@@ -273,6 +310,7 @@ internal object AnnouncementCodec {
                         put("reminder", item.reminderAt)
                         put("delivered", item.reminderDelivered)
                         put("changed", item.changed)
+                        item.revisionBeforeDiscovery?.let { put("beforeDiscovery", it) }
                     }
                 }
             )
@@ -288,7 +326,7 @@ internal object AnnouncementCodec {
         val items = root["items"]?.jsonArray.orEmpty().take(800).map { it.jsonObject }.mapNotNull { v ->
             val source = AnnouncementSource.entries.find { it.name == v.s("source") } ?: return@mapNotNull null
             val url = AnnouncementUrls.article(v.s("url"), source) ?: return@mapNotNull null
-            OfficialAnnouncement(url, source, v.s("title").take(1000), v.s("date"), v.s("excerpt").take(2000), v["labels"]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }.take(15), v.s("body").take(128000), v.n("bodyAt"), v.s("read"), v.b("saved"), v.n("reminder"), v.b("delivered"), v.b("changed"))
+            OfficialAnnouncement(url, source, v.s("title").take(1000), v.s("date"), v.s("excerpt").take(2000), v["labels"]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }.take(15), v.s("body").take(128000), v.n("bodyAt"), v.s("read"), v.b("saved"), v.n("reminder"), v.b("delivered"), v.b("changed"), v["beforeDiscovery"]?.jsonPrimitive?.contentOrNull)
         }
         return AnnouncementInbox(items, AnnouncementSource.entries.associateWith { source -> sources[source.name]?.jsonObject?.let { AnnouncementSourceState(it.b("enabled"), it.n("checked"), it.b("failed"), it.n("next").toInt().coerceIn(0, 100), it.b("more")) } ?: AnnouncementSourceState(enabled = source == AnnouncementSource.PORTAL) }, root.b("alerts"), root["pending"]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }.toSet().intersect(items.map { it.url }.toSet()))
     }

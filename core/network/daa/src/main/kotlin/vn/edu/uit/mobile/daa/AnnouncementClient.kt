@@ -90,6 +90,7 @@ object AnnouncementParser {
         val doc = Ksoup.parse(html, source.origin)
         val rows = when (source) {
             AnnouncementSource.PORTAL -> doc.select("a[href^=/bai-viet/]").filter { it.selectFirst("h3") != null }
+            AnnouncementSource.UIT_NEWS -> doc.select("main section h3 a[href^=/bai-viet/]").mapNotNull { it.parent()?.parent() }
             AnnouncementSource.YOUTH -> doc.select("#block-system-main .node, #content .info")
             AnnouncementSource.FACULTY_IS -> doc.select("section article.thumb").filter { it.selectFirst("h3 a, h2 a") != null }
             else -> doc.select("#block-system-main .node, #block-system-main .views-row")
@@ -99,14 +100,27 @@ object AnnouncementParser {
             val title = if (source == AnnouncementSource.PORTAL) row.selectFirst("h3")!!.text() else link.text()
             val url = AnnouncementUrls.article(link.attr("href"), source) ?: return@mapNotNull null
             if (title.isBlank()) return@mapNotNull null
-            val rawDate = if (source == AnnouncementSource.PORTAL) row.select("p").lastOrNull()?.text().orEmpty() else row.selectFirst(".submitted, .published, .date, time, .views-field-created")?.text().orEmpty()
-            val excerpt = if (source == AnnouncementSource.PORTAL) row.select("p").firstOrNull()?.takeIf { date(it.text()).isBlank() }?.text().orEmpty() else row.selectFirst(".field-name-body, .views-field-body")?.text().orEmpty()
+            val rawDate = when (source) {
+                AnnouncementSource.PORTAL -> row.select("p").lastOrNull()
+                AnnouncementSource.UIT_NEWS -> row.selectFirst("span")
+                else -> row.selectFirst(".submitted, .published, .date, time, .views-field-created")
+            }?.text().orEmpty()
+            val excerpt = when (source) {
+                AnnouncementSource.PORTAL -> row.select("p").firstOrNull()?.takeIf { date(it.text()).isBlank() }
+                AnnouncementSource.UIT_NEWS -> row.selectFirst(".line-clamp-5")
+                else -> row.selectFirst(".field-name-body, .views-field-body")
+            }?.text().orEmpty()
             OfficialAnnouncement(url, source, title.take(1000), date(rawDate), excerpt.take(2000), if (source == AnnouncementSource.PORTAL) row.select("span").map { it.text() }.filter { it.isNotBlank() }.take(15) else emptyList())
         }.distinctBy { it.url }.take(60)
         // A changed template/login/error page must not erase or silently baseline a feed.
         check(items.isNotEmpty()) { "Public announcement list did not match the verified template" }
         val next = source.page((page + 1).coerceAtMost(100))
-        val more = page < 100 && doc.select("a[href]").any { AnnouncementUrls.safe(it.attr("href"), source.page(page)) == next }
+        val more = page < 100 &&
+            doc.select("a[href]").any {
+                val href = it.attr("href")
+                val target = if (href.startsWith("?")) source.page(page).substringBefore('?') + href else href
+                AnnouncementUrls.safe(target, source.page(page)) == next
+            }
         return AnnouncementPage(items, more)
     }
     fun article(item: OfficialAnnouncement, html: String): OfficialAnnouncement {
@@ -114,6 +128,7 @@ object AnnouncementParser {
         val title = doc.select("article h1, h1#page-title, h1[itemprop=name], h1").map { it.text() }.firstOrNull { it.isNotBlank() } ?: error("Article title missing")
         val body = when (item.source) {
             AnnouncementSource.PORTAL -> doc.selectFirst(".prose-content")
+            AnnouncementSource.UIT_NEWS -> doc.selectFirst("main article .rich-text-content")
             AnnouncementSource.FACULTY_IS -> doc.selectFirst(".article-post-content, .entry-content")
             else -> doc.selectFirst("#block-system-main .field-name-body")
         } ?: error("Article body missing")
@@ -132,7 +147,7 @@ object AnnouncementParser {
         body.getAllElements().forEach { node ->
             node.attributes().asList().map { it.key }.filterNot { it in setOf("href", "src", "alt", "colspan", "rowspan") }.forEach(node::removeAttr)
         }
-        val rawDate = doc.selectFirst("article time, #block-system-main .submitted, .published")?.text().orEmpty()
+        val rawDate = doc.selectFirst(if (item.source == AnnouncementSource.UIT_NEWS) "main article p.italic" else "article time, #block-system-main .submitted, .published")?.text().orEmpty()
         return item.copy(title = title.take(1000), publishedDate = date(rawDate).ifBlank { item.publishedDate }, bodyHtml = body.html().take(128000))
     }
     fun blocks(item: OfficialAnnouncement): List<ForumBlock> = ForumParser.blocks(item.bodyHtml)

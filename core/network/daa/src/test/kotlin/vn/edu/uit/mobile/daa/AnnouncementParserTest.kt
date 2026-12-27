@@ -30,6 +30,20 @@ class AnnouncementParserTest {
         assertEquals("Excerpt", page.items.single().excerpt)
     }
 
+    @Test fun uitNewsIgnoresNavigationAndUsesOneBasedPagination() {
+        val news = AnnouncementSource.UIT_NEWS
+        val page = AnnouncementParser.list(news, 0, """<a href="/bai-viet/menu">Navigation</a><main><section><div><h3><a href="/bai-viet/news">Campus</a></h3><div><span>20-07-2026</span></div><div class="line-clamp-5">Intro</div></div><a href="?page=2">Next</a></section></main>""")
+        assertTrue(page.more)
+        assertEquals("https://www.uit.edu.vn/thong-tin-thong-bao?page=2", news.page(1))
+        val item = page.items.single()
+        assertEquals("2026-07-20", item.publishedDate)
+        assertEquals("Intro", item.excerpt)
+        val article = AnnouncementParser.article(item, """<main><article><h1>Campus update</h1><p class="italic">21-07-2026</p><div class="rich-text-content"><p>Full text</p></div></article></main>""")
+        assertEquals("2026-07-21", article.publishedDate)
+        assertEquals("<p>Full text</p>", article.bodyHtml)
+        assertNull(AnnouncementUrls.article("/sinh-vien/ho-so", news))
+    }
+
     @Test fun unknownTemplateFailsInsteadOfReplacingGoodCacheWithAnEmptyList() {
         assertThrows(IllegalStateException::class.java) { AnnouncementParser.list(source, 0, "<h1>Sign in</h1>") }
     }

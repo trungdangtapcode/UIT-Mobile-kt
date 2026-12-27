@@ -20,3 +20,24 @@ Test academic-year and semester selection, a missing score, zero credits, unmatc
 ## Phone evidence
 
 Render real Compose flows at 360, 390 and 412 dp including large text. Use test records in development. Account-backed acceptance reports may contain only the endpoint contract, aggregate pass/fail status and nonidentifying counts. Keep private payloads, grade values and session material out of screenshots, logs and the repository.
+
+## Observations on 2026-12-27 UTC
+
+The fixed ten-query regression corpus contains accented and unaccented prompts, university abbreviations, other years, a job fair and two body-only results. The former title/excerpt matcher returned the expected document in the first five for 5/10 queries. The updated ranker returned it for 10/10, with the expected document first in all ten. This small implementer-labeled corpus tests regressions. Independent blind ranking on a larger archive remains open.
+
+A separate opt-in JVM run used a fresh in-memory announcement repository for each anonymous question. The Forum transport measured UTF-8 JSON bytes, excluding headers and downloads from other hosts. Latency includes reading the returned topic and linked documents. Cache sizes refer to the serialized announcement inbox. The per-turn Forum index was transient.
+
+| Query | Expected Forum topic | Rank | Forum GETs | Forum bytes | Elapsed | Evidence documents | Inbox bytes |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Gift, unaccented | 164929 | 1 | 3 | 157389 | 2759 ms | 2 | 0 |
+| Health exam, accented | 164602 | 2 | 2 | 114549 | 1294 ms | 2 | 5209 |
+
+Both searches found the expected topic. The health read also retrieved the linked Portal article. The [UIT website](https://www.uit.edu.vn/thong-tin-thong-bao) returned 12 distinct list entries per page for the first two pages. A sampled article yielded 1911 HTML characters from the main article body. These are discovery and reading results. The separate live model run stopped at provider authentication before returning an answer. Model correctness, stale-rate measurement on a changing corpus and real-phone latency remain unmeasured.
+
+To repeat discovery with anonymous reads only, run:
+
+```sh
+./gradlew :core:data:testDebugUnitTest --tests '*AssistantDiscoveryLiveTest.publicGiftAndHealthSourcesAreDiscoverableFromACleanLibrary' -PdiscoveryLive=true
+```
+
+The optional model test additionally requires an authorized Direct model credential and `-PassistantLive=true`. Select only the intended live test method to bound the requests. Use `AssistantDiscoveryTest` for local fixture and protocol checks.

@@ -2,8 +2,14 @@ package vn.edu.uit.mobile.domain
 
 import kotlinx.coroutines.flow.StateFlow
 
-/** Public-only initial scope. No account IDs or university credentials enter this contract. */
-data class AssistantScope(val sources: Set<AnnouncementSource> = setOf(AnnouncementSource.PORTAL), val urls: Set<String> = emptySet(), val forum: AssistantForumScope? = null)
+/** Public workspaces are independent from the on-device student permission boundary. */
+data class AssistantScope(
+    val sources: Set<AnnouncementSource> = setOf(AnnouncementSource.PORTAL),
+    val urls: Set<String> = emptySet(),
+    val forum: AssistantForumScope? = null,
+    val online: Boolean = false,
+    val discoverForum: Boolean = false
+)
 data class AssistantForumScope(val topicId: Long, val startNumber: Int = 1, val limit: Int = 20)
 data class AssistantForumPost(val topicId: Long, val postId: Long, val number: Int, val username: String, val created: String, val updated: String, val revision: Int, val replyTo: Int? = null, val staff: Boolean? = null, val accepted: Boolean? = null)
 data class AssistantForumCoverage(
@@ -23,9 +29,10 @@ data class AssistantForumCoverage(
     val sourceVersion: String,
     val abbreviated: Boolean
 )
-data class AssistantForumRead(val evidence: List<AssistantEvidence>, val coverage: AssistantForumCoverage)
+data class AssistantForumRead(val evidence: List<AssistantEvidence>, val coverage: AssistantForumCoverage, val relatedLinks: List<String> = emptyList())
 fun interface AssistantForumSource {
     suspend fun read(scope: AssistantForumScope): AssistantForumRead
+    suspend fun search(term: CampusTerm, page: Int): List<ForumHit> = error("Forum discovery unavailable")
 }
 enum class AssistantForumFreshness { CURRENT, CHANGED, UNAVAILABLE }
 data class AssistantForumCheck(val at: Long, val freshness: AssistantForumFreshness, val coverage: AssistantForumCoverage? = null)
@@ -50,6 +57,14 @@ data class AssistantFact(val kind: AssistantFactKind, val text: String, val refe
 enum class AssistantTurnStatus { RUNNING, COMPLETE, CANCELLED, FAILED, INTERRUPTED }
 data class AssistantChecklistItem(val id: String, val text: String, val checked: Boolean = false)
 data class AssistantToolEvent(val tool: String, val results: Int = 0)
+enum class DiscoveryStatus { FOUND, EMPTY, INCOMPLETE, OFFLINE, RATE_LIMITED, DISABLED }
+data class AssistantDiscoveryReport(
+    val status: DiscoveryStatus,
+    val checkedAt: Long,
+    val sources: List<String>,
+    val documents: Int,
+    val partial: Boolean
+)
 data class AssistantTurn(
     val id: String,
     val question: String,
@@ -61,7 +76,8 @@ data class AssistantTurn(
     val model: String = "",
     val coverage: String = "",
     val checklist: List<AssistantChecklistItem> = emptyList(),
-    val forumCoverage: AssistantForumCoverage? = null
+    val forumCoverage: AssistantForumCoverage? = null,
+    val discovery: AssistantDiscoveryReport? = null
 )
 data class AssistantWorkspace(
     val id: String,
@@ -83,6 +99,7 @@ interface AssistantRepository {
     suspend fun delete(id: String)
     suspend fun clear()
     suspend fun ask(id: String, question: String, language: String, progress: (AssistantProgress) -> Unit = {})
+    suspend fun search(id: String, question: String, language: String, progress: (AssistantProgress) -> Unit = {}): Unit = error("Public search unavailable")
     suspend fun checklist(workspaceId: String, turnId: String, items: List<AssistantChecklistItem>)
     suspend fun deleteTurn(workspaceId: String, turnId: String): Unit = error("Individual answer deletion is unavailable")
     suspend fun inspectForum(scope: AssistantForumScope): AssistantForumCoverage = error("Forum context is unavailable")
@@ -102,7 +119,9 @@ object AssistantRules {
     const val MAX_PASSAGE = 1800
     const val MAX_PARAGRAPHS = 64
     fun scope(value: AssistantScope) {
-        require((value.sources.isNotEmpty() || value.forum != null) && value.sources.size <= AnnouncementSource.entries.size)
+        require((value.sources.isNotEmpty() || value.forum != null || value.discoverForum) && value.sources.size <= AnnouncementSource.entries.size)
+        require(!value.online || value.forum == null && value.urls.isEmpty())
+        require(!value.discoverForum || value.online)
         require(value.urls.size <= 8 && value.urls.all { url -> value.sources.any { AnnouncementUrls.article(url, it) == url } })
         value.forum?.let(::forum)
     }

@@ -1,0 +1,19 @@
+<resources>
+    <string name="as_public_search">Tìm nguồn công khai của UIT trên mạng</string>
+    <string name="as_public_forum">Thông báo UIT và Forum công khai</string>
+    <string name="as_public_online_help">Tìm thông báo mới và cũ trong các nguồn đã chọn. Kết quả có thể thiếu bài cũ hoặc thông tin trong tệp đính kèm.</string>
+    <string name="as_discovery_forum">Tìm thêm chủ đề Forum công khai</string>
+    <string name="as_discovery_forum_help">Forum nhận cụm từ công khai như “học bổng”. Ứng dụng đọc bài mở đầu và các liên kết công khai được hỗ trợ.</string>
+    <string name="as_discovery_prompt">Hỏi về học bổng, lịch đăng ký học phần hoặc thông báo của trường. Mở nguồn để xem ngày đăng và nội dung gốc.</string>
+    <string name="as_forum_searching">Đang tra cứu bài công khai trên Forum…</string>
+    <string name="as_no_excerpt">Chưa tìm được đoạn phù hợp để kiểm chứng. Thử từ khóa khác hoặc kiểm tra nguồn đã chọn.</string>
+    <string name="as_search_only">Tìm kiếm trả về trích đoạn gốc. Kết nối AI trong cài đặt để nhận câu trả lời tổng hợp.</string>
+    <string name="as_local_excerpts">Trích đoạn gốc</string>
+    <string name="as_some_sources">Một số kết quả hoặc tệp đính kèm nằm ngoài phạm vi tìm kiếm.</string>
+    <string name="as_found_sources">Đã kiểm tra nguồn</string>
+    <string name="as_zero_results">Không có kết quả khớp trong các nguồn đã tìm.</string>
+    <string name="as_incomplete">Chưa kiểm tra được một số nguồn. Kết quả có thể chưa đầy đủ.</string>
+    <string name="as_no_network">Chưa kết nối được nguồn đã chọn. Kiểm tra mạng và thử lại.</string>
+    <string name="as_rate_limit">Nguồn tin đang giới hạn lượt truy cập. Hãy thử lại sau.</string>
+    <string name="as_search_disabled">Các nguồn đã chọn đang tắt. Mở cài đặt thông báo để bật lại.</string>
+</resources>

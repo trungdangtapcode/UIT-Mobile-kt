@@ -154,22 +154,51 @@ class LocalAnnouncementRepository(
         it.copy(sources = it.sources + (source to status.copy(enabled = enabled, checkedAt = if (enabled) 0 else status.checkedAt)), pending = it.pending.filterNot { url -> it.items.any { item -> item.url == url && item.source == source } }.toSet())
     }
     override suspend fun alerts(enabled: Boolean) = change { it.copy(alertsEnabled = enabled, pending = emptySet()) }
-    override suspend fun open(url: String): AnnouncementDocument = withContext(Dispatchers.IO) {
+    override suspend fun discover(source: AnnouncementSource, page: Int): AnnouncementPage = withContext(Dispatchers.IO) {
         load()
-        val token = mutex.withLock { generation }
-        val old = state.value.items.firstOrNull { it.url == url } ?: error("Announcement not cached")
+        val token = mutex.withLock {
+            require(state.value.sources.getValue(source).enabled && page in 0..2)
+            generation
+        }
+        val result = remote.list(source, page)
+        mutex.withLock { check(generation == token && state.value.sources.getValue(source).enabled) }
+        result
+    }
+
+    override suspend fun open(url: String): AnnouncementDocument = openArticle(url, null)
+
+    override suspend fun readDiscovered(item: OfficialAnnouncement): AnnouncementDocument {
+        require(AnnouncementUrls.article(item.url, item.source) == item.url)
+        return openArticle(item.url, item)
+    }
+
+    private suspend fun openArticle(url: String, discovered: OfficialAnnouncement?): AnnouncementDocument = withContext(Dispatchers.IO) {
+        load()
+        val token = mutex.withLock {
+            if (discovered != null) require(state.value.sources.getValue(discovered.source).enabled)
+            generation
+        }
+        val old = state.value.items.firstOrNull { it.url == url } ?: discovered ?: error("Announcement not cached")
         try {
             val fetched = remote.article(old).copy(bodySavedAt = now())
             val item = mutex.withLock {
                 check(generation == token) { "Announcement session changed" }
-                val latest = state.value.items.first { it.url == url }
+                check(fetched.url == url && fetched.source == old.source)
+                val latest = state.value.items.firstOrNull { it.url == url } ?: discovered ?: error("Announcement no longer available")
                 val updated = fetched.copy(readRevision = latest.readRevision, saved = latest.saved, reminderAt = latest.reminderAt, reminderDelivered = latest.reminderDelivered, changed = latest.changed || latest.bodyHtml.isNotEmpty() && latest.bodyHtml != fetched.bodyHtml)
                 // Bound complete article bodies separately from the metadata archive.
                 var bodies = 0
                 val items = (listOf(updated) + state.value.items.filterNot { it.url == url }).map {
                     if (it.bodyHtml.isEmpty() || ++bodies <= 40 || it.saved) it else it.copy(bodyHtml = "", bodySavedAt = 0, readRevision = if (it.unread) "" else it.copy(bodyHtml = "").revision)
                 }
-                commit(state.value.copy(items = items))
+                val bounded = if (items.size > 800) {
+                    val evict = items.indexOfLast { !it.saved && it.url !in state.value.pending && (it.reminderAt == 0L || it.reminderDelivered) }
+                    check(evict > 0)
+                    items.filterIndexed { index, _ -> index != evict }
+                } else {
+                    items
+                }
+                commit(state.value.copy(items = bounded))
                 updated
             }
             AnnouncementDocument(item, AnnouncementParser.blocks(item))

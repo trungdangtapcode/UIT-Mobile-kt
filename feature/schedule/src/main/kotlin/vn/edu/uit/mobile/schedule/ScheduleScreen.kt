@@ -286,7 +286,10 @@ fun ScheduleContent(state: ScheduleState, onIntent: (ScheduleIntent) -> Unit = {
         "Week" -> week.plus(6, DateTimeUnit.DAY)
         else -> first
     }
-    val agendaMotion = key(mode, state.focusRequest) {
+    // Returning to Today should preserve the chosen mode and filters while
+    // ending an in-flight transition, even if today happens to be one day away.
+    var jump by remember { mutableIntStateOf(0) }
+    val agendaMotion = key(mode, state.focusRequest, jump) {
         rememberPaneMotion(first) { previous, selectedDate ->
             val days = previous.daysUntil(selectedDate)
             when {
@@ -338,10 +341,13 @@ fun ScheduleContent(state: ScheduleState, onIntent: (ScheduleIntent) -> Unit = {
                             }, shape = TechnicalShapes.Control, label = { Text(modeLabel(label)) })
                         }
                     }
-                    TextButton(shape = TechnicalShapes.Control, onClick = { onIntent(ScheduleIntent.Date(today())) }) { Text(stringResource(R.string.sched_today)) }
+                    TextButton(shape = TechnicalShapes.Control, onClick = {
+                        jump++
+                        onIntent(ScheduleIntent.Date(today()))
+                    }) { Text(stringResource(R.string.sched_today)) }
                 }
                 if (mode == "Day") {
-                    val dateBar = key(week, state.focusRequest) { Modifier.daySelection(state.anchor.dayOfWeek.isoDayNumber - 1) }
+                    val dateBar = key(week, state.focusRequest, jump) { Modifier.daySelection(state.anchor.dayOfWeek.isoDayNumber - 1) }
                     Row(Modifier.fillMaxWidth().then(dateBar), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         repeat(7) { offset ->
                             val date = week.plus(offset, DateTimeUnit.DAY)

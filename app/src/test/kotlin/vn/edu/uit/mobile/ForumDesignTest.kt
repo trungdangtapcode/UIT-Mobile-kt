@@ -112,7 +112,7 @@ class ForumDesignTest {
             compose.waitForIdle()
             compose.mainClock.advanceTimeBy(240)
             compose.onNodeWithTag("forum-topic-empty").assertDoesNotExist()
-            row.assertIsDisplayed()
+            row.assertIsDisplayed().assertIsFocused()
             org.junit.Assert.assertEquals(before, row.getUnclippedBoundsInRoot().top)
             org.junit.Assert.assertEquals(1, loads)
         } finally {

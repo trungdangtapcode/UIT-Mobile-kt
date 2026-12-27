@@ -14,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
@@ -136,7 +137,7 @@ import vn.edu.uit.mobile.feature.forum.R
     val listState = rememberSaveable(state.tab, state.filter, state.period, state.tag?.id, state.category?.id, state.query, saver = LazyListState.Saver) { LazyListState() }
     var query by rememberSaveable(state.query) { mutableStateOf(state.query) }
     var tagQuery by rememberSaveable { mutableStateOf("") }
-    var returnRow by rememberSaveable(state.tab, state.query, state.filter, state.tag?.id, state.category?.id) { mutableStateOf<Long?>(null) }
+    var returnRow by rememberSaveable(state.tab, state.query, state.filter, state.period, state.tag?.id, state.category?.id) { mutableStateOf<Long?>(null) }
     val motion = rememberPaneMotion(state.topic?.id) { _, next -> if (next == null) -1 else 1 }
     val restoreFocus = remember { FocusRequester() }
     LaunchedEffect(state.topic?.id, returnRow) {
@@ -146,13 +147,16 @@ import vn.edu.uit.mobile.feature.forum.R
             returnRow = null
         }
     }
-    fun rowFocus(id: Long) = if (id == returnRow) Modifier.focusRequester(restoreFocus) else Modifier
+    fun rowFocus(id: Long): Modifier {
+        val row = if (id == returnRow) Modifier.focusRequester(restoreFocus) else Modifier
+        return row.focusProperties { canFocus = true }
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(if (state.topic == null) R.string.f_close else R.string.f_back)) }
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.f_title), style = MaterialTheme.typography.titleLarge)
-                Text("forum.uit.edu.vn", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Text(ForumLimits.ORIGIN.removePrefix("https://"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             }
             accountActions?.let { actions -> IconButton(onClick = actions.account, enabled = !state.accountBusy && !state.commandBusy) { Icon(Icons.Outlined.Person, stringResource(R.string.f_account)) } }
             IconButton(enabled = !state.loading && !state.commandBusy, onClick = {

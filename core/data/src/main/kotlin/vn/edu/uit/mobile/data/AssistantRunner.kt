@@ -11,7 +11,8 @@ internal class AssistantRunner(private val model: AssistantModel?, private val a
     suspend fun run(workspace: AssistantWorkspace, question: String, language: String, guard: suspend () -> Unit, progress: (AssistantProgress) -> Unit): AssistantRunResult = withTimeout(180000) {
         announcements.initialize()
         val scope = workspace.scope
-        val previous = workspace.turns.lastOrNull { it.status == AssistantTurnStatus.COMPLETE }?.question.orEmpty()
+        val previous = workspace.turns.filter { it.status == AssistantTurnStatus.COMPLETE && !StudentQuestions.routedPrivately(it.question) }
+            .takeLast(3).fold("") { context, turn -> CampusVocabulary.query(turn.question, context).text }
         val enabledAtStart = scope.sources.filter { announcements.state.value.sources.getValue(it).enabled }
         suspend fun validateScope() {
             currentCoroutineContext().ensureActive()

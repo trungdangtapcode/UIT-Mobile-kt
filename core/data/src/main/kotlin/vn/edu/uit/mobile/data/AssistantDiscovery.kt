@@ -271,5 +271,5 @@ internal fun discoveryReportJson(report: AssistantDiscoveryReport) = buildJsonOb
     put("sources", JsonArray(report.sources.map(::JsonPrimitive)))
     put("documents", report.documents)
     put("partial", report.partial)
-    put("vocabulary", CampusVocabulary.VERSION)
+    put("vocabulary", report.vocabularyVersion)
 }

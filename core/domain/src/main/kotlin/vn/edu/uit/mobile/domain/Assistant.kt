@@ -63,7 +63,8 @@ data class AssistantDiscoveryReport(
     val checkedAt: Long,
     val sources: List<String>,
     val documents: Int,
-    val partial: Boolean
+    val partial: Boolean,
+    val vocabularyVersion: Int = CampusVocabulary.VERSION
 )
 data class AssistantTurn(
     val id: String,

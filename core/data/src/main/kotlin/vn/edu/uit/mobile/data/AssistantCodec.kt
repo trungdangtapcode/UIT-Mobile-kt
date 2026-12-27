@@ -167,7 +167,9 @@ internal object AssistantCodec {
                     val groups = info.a("sources").map { it.jsonPrimitive.content }
                     require(groups.all { label -> scope.discoverForum && label == "UIT Forum" || scope.sources.any { it.label == label } })
                     require(info.n("documents") in 0L..AssistantRules.ANNOUNCEMENTS.toLong())
-                    AssistantDiscoveryReport(DiscoveryStatus.valueOf(info.s("status")), info.n("checkedAt"), groups, info.n("documents").toInt(), info.b("partial"))
+                    val vocabulary = if ("vocabulary" in info) info.n("vocabulary") else 1L
+                    require(vocabulary in 1L..Int.MAX_VALUE.toLong())
+                    AssistantDiscoveryReport(DiscoveryStatus.valueOf(info.s("status")), info.n("checkedAt"), groups, info.n("documents").toInt(), info.b("partial"), vocabulary.toInt())
                 }
                 AssistantTurn(t.s("id"), t.s("question"), t.n("at"), status, facts, evidence, t.a("events").map { e -> e.jsonObject.let { AssistantToolEvent(it.s("tool"), it.n("results").toInt()) } }, t.s("model"), t.s("coverage"), checklist, forumCoverage, discovery)
             }

@@ -30,9 +30,11 @@ object CampusVocabulary {
         val prior = announcementText(previous)
         fun matches(input: String) = vocabulary.filter { group -> group.aliases.any { " $it " in " $input " } }
         val direct = matches(text)
-        val followUp = direct.isEmpty() && prior.isNotBlank() && Regex("""\b(vay|con|do|nay|ay|the thi|nguon nao|chi nhanh|dang ky|trong truong hop|then|that|same|what about|source)\b""").containsMatchIn(text)
-        val selected = if (followUp) matches(prior) else direct
-        val context = if (followUp) "$text $prior" else text
+        val earlier = matches(prior)
+        val related = direct.isEmpty() || direct.any { it in earlier }
+        val followUp = related && prior.isNotBlank() && Regex("""\b(vay|con|do|nay|ay|the thi|nguon nao|chi nhanh|dang ky|trong truong hop|then|that|same|what about|source)\b""").containsMatchIn(text)
+        val selected = if (followUp && direct.isEmpty()) earlier else direct
+        val context = if (followUp && !year.containsMatchIn(text)) "$text $prior" else text
         val start = year.find(context)?.let { match ->
             match.groupValues[1].toInt().takeIf { match.groupValues[2].toInt() == it + 1 }
         }

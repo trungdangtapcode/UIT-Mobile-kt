@@ -16,9 +16,18 @@ import vn.edu.uit.mobile.model.*
 class UnifiedSsoLoginController(private val activity: Activity) {
     private val allowed = setOf("courses.uit.edu.vn", "coursesold.uit.edu.vn", "daa.uit.edu.vn", "sso.uit.edu.vn", "portal.uit.edu.vn")
 
+    fun launch(baseUrl: String = COURSES, onResult: (List<PortalSession>) -> Unit, onError: (String) -> Unit) {
+        launch(baseUrl, expectedAccount = null, onResult = onResult, onError = onError)
+    }
+
+    fun reconnectCourses(account: Account, onResult: (PortalSession) -> Unit, onError: (String) -> Unit) {
+        require(account.portal == PortalType.MOODLE && account.baseUrl == COURSES)
+        launch(COURSES, expectedAccount = account, onResult = { onResult(it.single()) }, onError = onError)
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
-    fun launch(baseUrl: String = "https://courses.uit.edu.vn", onResult: (List<PortalSession>) -> Unit, onError: (String) -> Unit) {
-        require(baseUrl in setOf("https://courses.uit.edu.vn", "https://coursesold.uit.edu.vn", "https://coursesold.uit.edu.vn/sdh"))
+    private fun launch(baseUrl: String, expectedAccount: Account?, onResult: (List<PortalSession>) -> Unit, onError: (String) -> Unit) {
+        require(baseUrl in setOf(COURSES, "https://coursesold.uit.edu.vn", "https://coursesold.uit.edu.vn/sdh"))
         WebView.setWebContentsDebuggingEnabled(activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
         val browser = SsoBrowserDialog(activity)
         val web = browser.web
@@ -27,6 +36,7 @@ class UnifiedSsoLoginController(private val activity: Activity) {
         var failed = false
         var rendererDestroyed = false
         var jarReady = false
+        var followedSsoLink = false
         val captured = mutableListOf<PortalSession>()
         var visitingPortal = false
         var timeout: Runnable? = null
@@ -113,13 +123,37 @@ class UnifiedSsoLoginController(private val activity: Activity) {
                         val profile = identity["profileHref"]?.jsonPrimitive?.content.orEmpty()
                         val profileUri = Uri.parse(profile)
                         val userId = if (trusted(profileUri) && profileUri.host == uri.host && profileUri.path == "${Uri.parse(baseUrl).path.orEmpty()}/user/profile.php") profileUri.getQueryParameter("id")?.toLongOrNull() ?: 0 else 0
-                        if (sesskey.isBlank() || userId <= 0 || origin != "https://${uri.host}") return@evaluateJavascript
+                        if (origin != "https://${uri.host}") return@evaluateJavascript
+                        if (sesskey.isBlank() || userId <= 0) {
+                            if (expectedAccount != null && !followedSsoLink && uri.path == "/login/index.php") {
+                                val sso = runCatching { Uri.parse(identity["ssoHref"]?.jsonPrimitive?.content.orEmpty()) }.getOrNull()
+                                if (sso != null &&
+                                    trusted(sso) &&
+                                    sso.host == uri.host &&
+                                    sso.encodedPath == "/auth/oauth2/login.php" &&
+                                    sso.fragment == null &&
+                                    sso.encodedQuery != null &&
+                                    sso.getQueryParameters("id").singleOrNull()?.toIntOrNull()?.let { it > 0 } == true &&
+                                    sso.getQueryParameters("sesskey").singleOrNull()?.isNotBlank() == true
+                                ) {
+                                    followedSsoLink = true
+                                    browser.loading(activity.getString(R.string.sso_loading, "sso.uit.edu.vn"))
+                                    armTimeout()
+                                    view.loadUrl(sso.toString())
+                                }
+                            }
+                            return@evaluateJavascript
+                        }
                         val cookie = CookieManager.getInstance().getCookie(baseUrl).orEmpty().split(';').map(String::trim).filter { it.startsWith("MoodleSession=") }.joinToString("; ")
                         if (!cookie.contains("MoodleSession=")) return@evaluateJavascript
                         val name = identity["name"]?.jsonPrimitive?.content.orEmpty().ifBlank { "UIT $userId" }
                         val account = Account("$baseUrl:$userId", baseUrl, userId, name, PortalType.MOODLE)
-                        captured += PortalSession(account, cookie, sesskey)
-                        if (baseUrl == "https://courses.uit.edu.vn") {
+                        if (expectedAccount != null && expectedAccount.id != account.id) {
+                            fail(activity.getString(R.string.sso_account_mismatch))
+                            return@evaluateJavascript
+                        }
+                        captured += PortalSession(expectedAccount ?: account, cookie, sesskey)
+                        if (expectedAccount == null && baseUrl == COURSES) {
                             visitingPortal = true
                             browser.allowMoodleOnly()
                             view.loadUrl("https://portal.uit.edu.vn/api/auth/login")
@@ -163,13 +197,14 @@ class UnifiedSsoLoginController(private val activity: Activity) {
                 return true
             }
         }
-        fun start() {
+        fun start(resetCookies: Boolean = false) {
             if (closed || rendererDestroyed) return
             failed = false
+            followedSsoLink = false
             browser.loading(activity.getString(R.string.sso_preparing))
             armTimeout()
             val target = if (visitingPortal) "https://portal.uit.edu.vn/api/auth/login" else "$baseUrl/login/index.php"
-            if (jarReady) {
+            if (jarReady && !resetCookies) {
                 web.loadUrl(target)
             } else {
                 // Do not show a blank window while the asynchronous cookie reset completes.
@@ -181,11 +216,32 @@ class UnifiedSsoLoginController(private val activity: Activity) {
                 }
             }
         }
-        browser.show(onClose = { finish(false) }, onRetry = { start() }, onContinue = { if (captured.isNotEmpty()) finish(true) })
+        browser.show(onClose = { finish(false) }, onRetry = { start(resetCookies = expectedAccount != null) }, onContinue = { if (captured.isNotEmpty()) finish(true) })
         start()
     }
     private fun trusted(uri: Uri): Boolean = uri.scheme == "https" && uri.host in allowed && uri.userInfo == null && uri.port in setOf(-1, 443)
     companion object {
-        private val IDENTITY_SCRIPT = """JSON.stringify((() => { const cfg=window.M?.cfg||{};const links=Array.from(document.querySelectorAll('.logininfo a[href*="/user/profile.php"], .usermenu a[href*="/user/profile.php"]'));const profile=links.find(a=>{try{const u=new URL(a.href);return u.origin===location.origin&&Number(u.searchParams.get('id'))>0;}catch{return false;}});return {sesskey:String(cfg.sesskey||''),origin:location.origin,profileHref:profile?.href||'',name:profile?.textContent||''};})())"""
+        private const val COURSES = "https://courses.uit.edu.vn"
+        private val IDENTITY_SCRIPT = """JSON.stringify((() => {
+            const cfg = window.M?.cfg || {};
+            const links = Array.from(document.querySelectorAll('.logininfo a[href*="/user/profile.php"], .usermenu a[href*="/user/profile.php"]'));
+            const profile = links.find(a => {
+                try {
+                    const url = new URL(a.href);
+                    return url.origin === location.origin && Number(url.searchParams.get('id')) > 0;
+                } catch { return false; }
+            });
+            const sso = location.pathname === '/login/index.php' ? Array.from(document.querySelectorAll('a[href]')).filter(a => {
+                try {
+                    const url = new URL(a.href);
+                    return url.origin === location.origin && url.pathname === '/auth/oauth2/login.php';
+                } catch { return false; }
+            }) : [];
+            return {
+                sesskey: String(cfg.sesskey || ''), origin: location.origin,
+                profileHref: profile?.href || '', name: profile?.textContent || '',
+                ssoHref: sso.length === 1 ? sso[0].href : ''
+            };
+        })())"""
     }
 }

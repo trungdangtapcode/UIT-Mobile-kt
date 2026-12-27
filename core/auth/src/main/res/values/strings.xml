@@ -10,6 +10,7 @@
     <string name="sso_preparing">Preparing secure sign-in…</string>
     <string name="sso_loading">Loading %1$s…</string>
     <string name="sso_ready">Sign in on %1$s</string>
+    <string name="sso_account_mismatch">You signed in to a different Courses account. Try again with the account you selected.</string>
     <string name="sso_portal_connecting">Moodle connected. Connecting UIT Portal with the same SSO session…</string>
     <string name="sso_timeout">The sign-in page took too long to respond. Check your connection and try again.</string>
     <string name="sso_network_error">Cannot load the sign-in page (network error %1$d). Check your connection and try again.</string>

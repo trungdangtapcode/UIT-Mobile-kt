@@ -5,7 +5,7 @@ bottom navigation, transparent UIT identity and asymmetric cut-corner frames.
 Repository content and commit messages are English. Read [AGENTS.md](AGENTS.md)
 and the [current phone design rules](.interface-design/system.md).
 
-Set up JDK 21 and Android SDK 35 as described in [README.md](README.md). Then enable
+Set up JDK 21 and Android SDK 36 as described in [README.md](README.md). Then enable
 the repository hooks:
 
 ```sh

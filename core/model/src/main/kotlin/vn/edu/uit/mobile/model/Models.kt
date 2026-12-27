@@ -37,7 +37,7 @@ data class Assignment(
     val files: List<CourseFile> = emptyList(),
     val accountId: String = ""
 )
-data class SubmissionStatus(val status: String, val modified: Long = 0, val files: List<CourseFile> = emptyList(), val grade: String = "", val requiresSubmission: Boolean? = null, val extensionDue: Long? = null, val canSubmitNow: Boolean? = null) {
+data class SubmissionStatus(val status: String, val modified: Long = 0, val files: List<CourseFile> = emptyList(), val grade: String = "", val requiresSubmission: Boolean? = null, val extensionDue: Long? = null, val canSubmitNow: Boolean? = null, val extensionKnown: Boolean = extensionDue != null) {
     val submitted: Boolean get() = status == "submitted"
 }
 data class Discussion(
@@ -70,8 +70,11 @@ data class CalendarEvent(
     val submitted: Boolean? = null,
     val eventType: String? = null,
     val actionUrl: String? = null,
-    val stale: Boolean = false
+    val stale: Boolean = false,
+    // Keep the calendar month anchored to start. Only the dated extension is reusable.
+    val extension: AssignmentExtension? = null
 )
+data class AssignmentExtension(val due: Long, val checkedAt: Long)
 data class CalendarMonthSync(val accountId: String, val year: Int, val month: Int, val lastSuccessAt: Long, val failed: Boolean)
 data class Message(val id: Long, val text: String, val author: String = "", val created: Long = 0, val read: Boolean = false)
 data class Conversation(val id: Long, val name: String, val unread: Int = 0)
@@ -150,7 +153,9 @@ data class AcademicTranscript(
     val totalCreditsEarned: Int = 0,
     val graduationProgress: Double? = null,
     val overallGpa: Double? = null,
-    val attemptedCredits: Int? = null
+    val attemptedCredits: Int? = null,
+    val semesterRowsMissing: Boolean = false,
+    val retainedRowsAt: Long? = null
 )
 enum class ScheduleKind { CLASS, CANCELED, MAKE_UP, EXAM, DEADLINE, EVENT }
 data class ScheduleEntry(

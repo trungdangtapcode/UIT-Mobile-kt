@@ -81,12 +81,16 @@ object UitPortalParser {
     fun transcript(data: JsonElement): AcademicTranscript {
         val summary = data.field("bySemester").field("summary")
         fun score(value: String) = number(value)?.takeIf { it.isFinite() && it in 0.0..10.0 }
-        val semesters = data.field("bySemester").field("semester_groups") as? JsonArray
-            ?: if (score(summary.str("gpa_accumulated")) != null || score(summary.str("gpa_all")) != null) {
-                JsonArray(emptyList())
-            } else {
-                throw InvalidResponseException("UIT Portal transcript semesters are missing")
+        val groups = data.field("bySemester").field("semester_groups") as? JsonArray
+        val rowsMissing = groups == null ||
+            groups.any { group ->
+                val subjects = group.field("subjects") as? JsonArray
+                subjects == null || subjects.any { it !is JsonObject }
             }
+        if (rowsMissing && score(summary.str("gpa_accumulated")) == null && score(summary.str("gpa_all")) == null) {
+            throw InvalidResponseException("UIT Portal transcript semesters are missing")
+        }
+        val semesters = if (rowsMissing) emptyList() else requireNotNull(groups)
         val earned = summary.int("accumulated_credits")
         val total = data.field("byCtdt").field("statistics").int("total_program_credit")
         return AcademicTranscript(
@@ -117,11 +121,12 @@ object UitPortalParser {
                     semester.str("semester_key").ifBlank { null }
                 )
             },
+            semesterRowsMissing = rowsMissing,
             cumulativeGpa = score(summary.str("gpa_accumulated")),
             overallGpa = score(summary.str("gpa_all")),
             attemptedCredits = summary.str("total_credits_all").toIntOrNull()?.takeIf { it >= 0 },
             totalCreditsEarned = earned,
-            graduationProgress = total.takeIf { it > 0 }?.let { (earned * 100.0 / it).coerceIn(0.0, 100.0) }
+            graduationProgress = total.takeIf { !rowsMissing && it > 0 }?.let { (earned * 100.0 / it).coerceIn(0.0, 100.0) }
         )
     }
 

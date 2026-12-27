@@ -69,6 +69,50 @@ class StudentServicesRepositoryTest {
         assertTrue(runCatching { source.read(grant, StudentSection.GRADES, whenAsked, false) }.isFailure)
     }
 
+    @Test fun aSummaryWithoutSemesterGroupsRetainsDatedRowsAndNeverBorrowsTheNextAccount() = runTest {
+        val other = PortalSession(Account("other", portal.account.baseUrl, 2, "Second", PortalType.UIT_PORTAL), "fixture-two")
+        val store = Store()
+        val course = CourseGradeRow("TEST", "Fixture", 3, null, null, null, null, 6.0, "normal")
+        val term = SemesterGradeSummary("HK1", 6.0, 3, 3, listOf(course))
+        val initial = AcademicTranscript(listOf(term), 6.0, 3)
+        store.write(portal.account.id, PortalSnapshot(transcript = initial, profile = StudentProfile("A", "First")).recordRead(StudentSection.GRADES, 42))
+        store.write(other.account.id, PortalSnapshot(transcript = initial.copy(cumulativeGpa = 9.0), profile = StudentProfile("B", "Second")))
+        var payload = """{"bySemester":{"summary":{"gpa_accumulated":6.5}}}"""
+        val repository = OfflinePortalRepository(Sessions(listOf(portal, other)), store, directory.root, AppDispatchers(StandardTestDispatcher(testScheduler))) { lease ->
+            check(lease == portal)
+            SafePortalTransport(
+                lease,
+                HttpClient(
+                    MockEngine { request ->
+                        check(request.url.encodedPath == "/api/sinh-vien/bang-diem")
+                        respond(payload, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+                    }
+                )
+            )
+        }
+        val source = repository.studentContext
+        val grant = StudentGrant(source.identities.first().first(), setOf(StudentSection.GRADES), 1)
+        val window = StudentWindow.of(StudentPeriod.THIS_WEEK, 1800000000L)
+        suspend fun refresh() = source.read(grant, StudentSection.GRADES, window, true) as StudentRecord.Grades
+        repeat(2) {
+            val answer = refresh()
+            assertTrue(answer.origin.partial)
+            assertEquals(6.5, answer.transcript.cumulativeGpa)
+            assertEquals(42L, answer.transcript.retainedRowsAt)
+            assertEquals(listOf(term), store.read(portal.account.id).transcript.semesters)
+            val current = repository.snapshot.first()
+            assertEquals("A", current.profile.studentId)
+            assertEquals(6.5, current.transcript.cumulativeGpa)
+        }
+        payload = """{"bySemester":{"semester_groups":[],"summary":{"gpa_accumulated":6.75}}}"""
+        val empty = refresh().transcript
+        assertNull(empty.retainedRowsAt)
+        assertTrue(empty.semesters.isEmpty())
+        assertFalse(empty.semesterRowsMissing)
+        assertEquals(6.75, repository.snapshot.first().transcript.cumulativeGpa)
+        assertEquals(9.0, store.read(other.account.id).transcript.cumulativeGpa)
+    }
+
     @Test fun focusedTranscriptRefreshNeverRefreshesOtherServicesOrAccounts() = runTest {
         val store = Store()
         val sessions = Sessions(listOf(portal))
@@ -158,6 +202,66 @@ class StudentServicesRepositoryTest {
         assertTrue(unavailable.origin.partial)
         assertTrue(unavailable.tasks.all { it.canSubmitNow == null })
         assertEquals(11, calls.size)
+    }
+
+    @Test fun extensionsCrossYearBoundariesAndPersistWithoutReplayingSubmissionPermissions() = runTest {
+        val calendar = PortalSession(Account("courses", "https://courses.uit.edu.vn", 1, "Student", PortalType.MOODLE), "fixture", "fixture")
+        val now = dateAt(LocalDate(2027, 1, 1), LocalTime(12, 0))
+        val original = now - 86400
+        var extension = now + 7200
+        var omitExtension = false
+        val months = mutableListOf<Int>()
+        val client = object : PortalTransport {
+            override val session = calendar
+            override suspend fun download(url: String, destination: File): DownloadedFile = error("No downloads")
+            override suspend fun request(path: String, method: HttpMethod, configure: HttpRequestBuilder.() -> Unit): ByteArray {
+                check(path.startsWith("/lib/ajax/service.php?"))
+                val call = Json.parseToJsonElement(HttpRequestBuilder().apply(configure).body as String).jsonArray.single().jsonObject
+                val data = when (call.getValue("methodname").jsonPrimitive.content) {
+                    "core_calendar_get_calendar_monthly_view" -> {
+                        val month = call.getValue("args").jsonObject.getValue("month").jsonPrimitive.int
+                        months += month
+                        if (month == 12) {
+                            """{"weeks":[{"days":[{"events":[{"id":1,"timestart":$original,"course":{"id":4},"name":"Lab","eventtype":"due","modulename":"assign","instance":12}]}]}]}"""
+                        } else {
+                            """{"weeks":[]}"""
+                        }
+                    }
+                    "mod_assign_get_submission_status" -> if (omitExtension) {
+                        """{"lastattempt":{"submission":{"status":"draft"}}}"""
+                    } else {
+                        """{"lastattempt":{"submissionsenabled":true,"locked":false,"cansubmit":true,"submission":{"status":"draft"},"extensionduedate":$extension}}"""
+                    }
+                    else -> error("Unexpected Moodle operation")
+                }
+                return """[{"error":false,"data":$data}]""".toByteArray()
+            }
+        }
+        val store = Store()
+        val source = AccountStudentContext(Sessions(listOf(calendar)), store, Mutex(), AppDispatchers(StandardTestDispatcher(testScheduler)), { client }, { now })
+        val grant = StudentGrant(source.identities.first().single(), setOf(StudentSection.DEADLINES), 1)
+        suspend fun read(period: StudentPeriod, refresh: Boolean) = source.read(grant, StudentSection.DEADLINES, StudentWindow.of(period, now), refresh) as StudentRecord.Deadlines
+        val soon = read(StudentPeriod.NEXT_48_HOURS, true)
+        assertEquals(listOf(12, 1), months)
+        assertEquals(extension, soon.tasks.single().due)
+        assertEquals(true, soon.tasks.single().canSubmitNow)
+        assertTrue(read(StudentPeriod.OVERDUE, true).tasks.isEmpty())
+        val cached = read(StudentPeriod.NEXT_48_HOURS, false)
+        assertEquals(extension, cached.tasks.single().due)
+        assertNull(cached.tasks.single().canSubmitNow)
+        assertEquals(extension, read(StudentPeriod.THIS_WEEK, true).tasks.single().due)
+        val saved = store.read(calendar.account.id).events.single()
+        assertEquals(original, saved.start)
+        assertEquals(extension, saved.displayedAt(now).start)
+        assertTrue(saved.displayedAt(now + 86401).stale)
+        omitExtension = true
+        assertEquals(extension, read(StudentPeriod.NEXT_48_HOURS, true).tasks.single().due)
+        assertEquals(saved.extension, store.read(calendar.account.id).events.single().extension)
+        omitExtension = false
+        extension = 0L
+        assertTrue(read(StudentPeriod.NEXT_48_HOURS, true).tasks.isEmpty())
+        assertNull(store.read(calendar.account.id).events.single().extension)
+        assertEquals(original, read(StudentPeriod.OVERDUE, false).tasks.single().due)
     }
 
     @Test fun focusedServiceReadsProvideTheRequestedTimeWindowAndMinimalTuitionFieldsOnly() = runTest {

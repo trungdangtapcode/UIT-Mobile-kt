@@ -133,6 +133,15 @@ import vn.edu.uit.mobile.model.*
     }
 }
 
+@Composable fun SemesterCacheNotice(savedAt: Long?) {
+    val message = when {
+        savedAt == null -> stringResource(R.string.transcript_summary_only)
+        savedAt > 0 -> stringResource(R.string.transcript_older_rows, dateText(savedAt), clockText(savedAt))
+        else -> stringResource(R.string.transcript_undated_rows)
+    }
+    Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+}
+
 @Composable fun InlineNotice(text: String, error: Boolean = false) {
     val color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     Row(

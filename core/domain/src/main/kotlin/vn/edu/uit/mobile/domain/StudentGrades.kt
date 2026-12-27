@@ -122,7 +122,7 @@ object StudentGrades {
         val reported = reported(record).singleOrNull { it.metric == metric && (metric != AverageMetric.TERM || it.semester == term) }?.score
         val block = when {
             metric == AverageMetric.TERM && (term == null || record.transcript.semesters.count { it.semesterName == term } != 1) -> GradeBlock.UNKNOWN_TERM
-            rows.isEmpty() || metric != AverageMetric.TERM && record.transcript.semesters.any { it.courses.isEmpty() } -> GradeBlock.MISSING_ROWS
+            record.transcript.semesterRowsMissing || rows.isEmpty() || metric != AverageMetric.TERM && record.transcript.semesters.any { it.courses.isEmpty() } -> GradeBlock.MISSING_ROWS
             policy == null -> GradeBlock.UNVERIFIED_RULE
             scale != policy.scale -> GradeBlock.UNKNOWN_SCALE
             excluded == null ||

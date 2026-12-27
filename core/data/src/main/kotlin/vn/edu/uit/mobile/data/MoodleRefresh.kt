@@ -1,5 +1,6 @@
 package vn.edu.uit.mobile.data
 
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -12,15 +13,49 @@ import vn.edu.uit.mobile.moodle.MoodleGateway
 
 internal data class MonthRead(val first: LocalDate, val result: AppResult<List<CalendarEvent>, AppError>)
 
+internal const val SYNC_MONTHS = 3
+
+internal fun failedCalendar(first: LocalDate, count: Int, error: AppError): List<MonthRead> = List(count) { delta -> MonthRead(first.plus(delta, DateTimeUnit.MONTH), AppResult.Failure(error)) }
+
 internal suspend fun MoodleGateway.readCalendar(first: LocalDate, count: Int): List<MonthRead> {
     val reads = mutableListOf<MonthRead>()
     for (delta in 0 until count) {
         val month = first.plus(delta, DateTimeUnit.MONTH)
         val result = appResult(PortalType.MOODLE) { calendar(month.year, month.monthNumber) }
         reads += MonthRead(month, result)
-        if (result is AppResult.Failure && result.error == AppError.SessionExpired) break
+        if (result is AppResult.Failure && result.error == AppError.SessionExpired) {
+            // A stopped batch must leave its unverified months visible as stale.
+            reads += failedCalendar(month.plus(1, DateTimeUnit.MONTH), count - reads.size, result.error)
+            break
+        }
     }
     return reads
+}
+
+internal fun CalendarEvent.withExtension(status: SubmissionStatus, at: Long): CalendarEvent {
+    if (!deadline || eventType != "due" || assignmentId == null || !status.extensionKnown) return this
+    return copy(extension = status.extensionDue?.let { AssignmentExtension(it, at) })
+}
+
+// Keep the source timestamp in Room for month replacement and project a personal
+// due time only when building the visible schedule, inbox and widget snapshot.
+internal fun CalendarEvent.displayedAt(now: Long): CalendarEvent {
+    val confirmed = extension ?: return this
+    return copy(
+        start = confirmed.due,
+        end = confirmed.due + (end - start).coerceAtLeast(0L),
+        stale = stale || confirmed.checkedAt > now || now - confirmed.checkedAt > 86400L
+    )
+}
+
+internal fun PortalSnapshot.verifiedCalendarDeadlines(startedAt: Long): List<CalendarEvent> {
+    val verified = calendarMonths.filter { !it.failed && it.lastSuccessAt >= startedAt }
+        .mapTo(mutableSetOf()) { Triple(it.accountId, it.year, it.month) }
+    return events.filter { event ->
+        if (event.stale || !event.deadline || event.assignmentId != null || event.url.contains("/mod/assign/")) return@filter false
+        val date = Instant.fromEpochSeconds(event.start).toLocalDateTime(UitTimeZone).date
+        Triple(event.accountId, date.year, date.monthNumber) in verified
+    }
 }
 
 // A calendar week can straddle two months. Only a successful read of the
@@ -29,6 +64,7 @@ internal fun PortalSnapshot.mergeCalendar(accountId: String, reads: List<MonthRe
     val months = calendarMonths.associateBy { Triple(it.accountId, it.year, it.month) }.toMutableMap()
     val replacements = linkedMapOf<String, CalendarEvent>()
     val retained = events.toMutableList()
+    val extensions = events.filter { it.accountId == accountId && it.extension != null }.associateBy { it.key }
     for ((first, result) in reads) {
         val key = Triple(accountId, first.year, first.monthNumber)
         val start = dateAt(first, LocalTime(0, 0))
@@ -40,7 +76,15 @@ internal fun PortalSnapshot.mergeCalendar(accountId: String, reads: List<MonthRe
         when (result) {
             is AppResult.Success -> {
                 retained.removeAll(::belongs)
-                result.data.filter(::belongs).forEach { replacements[it.key] = it.copy(stale = false) }
+                result.data.filter(::belongs).forEach { event ->
+                    val prior = extensions[event.key]?.takeIf {
+                        it.assignmentId == event.assignmentId &&
+                            it.courseId == event.courseId &&
+                            it.eventType == event.eventType &&
+                            it.start == event.start
+                    }
+                    replacements[event.key] = event.copy(stale = false, extension = prior?.extension)
+                }
             }
             is AppResult.Failure -> retained.replaceAll { if (belongs(it)) it.copy(stale = true) else it }
         }
@@ -60,18 +104,22 @@ private data class CourseRead(
 
 private data class ForumRead(val forumId: Long, val discussions: AppResult<List<Discussion>, AppError>)
 
-private suspend fun MoodleGateway.readCourse(course: Course): CourseRead {
-    val grades = appResult(PortalType.MOODLE) { grades(course.id) }
-    if (grades is AppResult.Failure && grades.error == AppError.SessionExpired) return CourseRead(course, grades, grades)
-    val forums = appResult(PortalType.MOODLE) {
+private suspend fun MoodleGateway.readCourse(course: Course, expired: AtomicBoolean): CourseRead {
+    suspend fun <T> read(block: suspend () -> T): AppResult<T, AppError> {
+        if (expired.get()) return AppResult.Failure(AppError.SessionExpired)
+        val result = appResult(PortalType.MOODLE, block)
+        if (result is AppResult.Failure && result.error == AppError.SessionExpired) expired.set(true)
+        return result
+    }
+    val grades = read { grades(course.id) }
+    val forums = read {
         val modules = sections(course.id).flatMap { it.modules }
             .filter { it.type == "forum" && newsTitle.containsMatchIn(it.name) }
             .distinctBy { it.newsId }
         val reads = mutableListOf<ForumRead>()
         for (module in modules) {
-            val result = appResult(PortalType.MOODLE) { discussions(module) }
-            if (result is AppResult.Failure && result.error == AppError.SessionExpired) throw SessionExpiredException()
-            reads += ForumRead(module.newsId, result)
+            // Keep completed siblings. Mark any remaining forums unresolved without another request.
+            reads += ForumRead(module.newsId, read { discussions(module) })
         }
         reads
     }
@@ -82,9 +130,10 @@ internal data class CourseRefresh(val snapshot: PortalSnapshot, val error: AppEr
 
 internal suspend fun MoodleGateway.refreshCourses(accountId: String, cached: PortalSnapshot, catalogLoaded: Boolean): CourseRefresh {
     val limit = Semaphore(4)
+    val expired = AtomicBoolean(false)
     val results = coroutineScope {
         cached.courses.filter { it.accountId == accountId && it.classification !in setOf("past", "hidden", "future") && !it.hidden }
-            .map { course -> async { limit.withPermit { readCourse(course) } } }.awaitAll()
+            .map { course -> async { limit.withPermit { readCourse(course, expired) } } }.awaitAll()
     }
     val grades = cached.grades.toMutableMap()
     val news = mutableListOf<Discussion>()

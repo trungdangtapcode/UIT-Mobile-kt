@@ -26,6 +26,25 @@ internal fun PortalSnapshot.recordRead(section: StudentSection, now: Long, error
     return copy(sectionSync = sectionSync + (section to status))
 }
 
+/** A summary-only response cannot replace this account's previously verified course attempts. */
+internal fun PortalSnapshot.withTranscript(incoming: AcademicTranscript): PortalSnapshot {
+    val merged = if (incoming.semesterRowsMissing && transcript.semesters.isNotEmpty()) {
+        incoming.copy(
+            semesters = transcript.semesters,
+            retainedRowsAt = transcript.retainedRowsAt ?: sectionSync[StudentSection.GRADES]?.lastSuccessAt ?: 0L
+        )
+    } else {
+        incoming
+    }
+    return copy(transcript = merged)
+}
+
+private const val EXTENSION_LOOKBACK = 30L * 86400
+private const val SUBMISSION_LIMIT = 8
+
+// A personal extension may move an earlier assignment into the requested interval.
+private fun StudentWindow.candidateStart(at: Long) = if (endExclusive <= at) start else minOf(start, at - EXTENSION_LOOKBACK)
+
 /** Operates on individual vault leases and snapshot rows, never the merged dashboard. */
 internal class AccountStudentContext(
     private val vault: SessionStore,
@@ -78,10 +97,11 @@ internal class AccountStudentContext(
                 val loaded = appResult(session.account.portal) {
                     transport(session).use { source ->
                         when (section) {
-                            StudentSection.GRADES -> old.copy(transcript = UitPortalClient(source).transcript())
+                            StudentSection.GRADES -> old.withTranscript(UitPortalClient(source).transcript())
                             StudentSection.TIMETABLE -> old.copy(timetable = UitPortalClient(source).timetable())
                             StudentSection.DEADLINES -> {
-                                val first = LocalDate(window.first.year, window.first.monthNumber, 1)
+                                val start = Instant.fromEpochSeconds(window.candidateStart(at)).toLocalDateTime(UitTimeZone).date
+                                val first = LocalDate(start.year, start.monthNumber, 1)
                                 val count = (window.last.year - first.year) * 12 + window.last.monthNumber - first.monthNumber + 1
                                 val months = MoodleGateway(source, AjaxMoodleApiClient(source), allowSubmissionPageFallback = false).readCalendar(first, count)
                                 val error = months.mapNotNull { (it.result as? AppResult.Failure)?.error }.lastOrNull()
@@ -107,13 +127,31 @@ internal class AccountStudentContext(
             store.read(id)
         }
         owner()
-        val checks = if (section == StudentSection.DEADLINES && refresh && snapshot.sectionSync[section]?.failure == null) {
-            checkSubmissions(session, snapshot, window) { owner() }
+        if (section != StudentSection.DEADLINES || !refresh) return@withContext snapshot.toStudentRecord(section, id, window)
+        val calendarFailure = snapshot.sectionSync[section]?.failure
+        val checks = if (calendarFailure == ServiceFailureKind.SIGN_IN) {
+            SubmissionChecks(failure = calendarFailure, partial = true)
         } else {
-            SubmissionChecks()
+            checkSubmissions(session, snapshot, window) { owner() }
         }
         owner()
-        snapshot.toStudentRecord(section, id, window, checks)
+        if (checks.attempts.isNotEmpty()) {
+            val checkedAt = now()
+            mutex.withLock {
+                val latest = store.read(id)
+                owner()
+                // A later calendar sync or a concurrent answer wins. Never roll back another section.
+                if (snapshot.events == latest.events) {
+                    val dated = latest.events.map { event ->
+                        val status = checks.status(event, id) ?: return@map event
+                        event.withExtension(status, checkedAt)
+                    }
+                    if (dated != latest.events) store.write(id, latest.copy(events = dated))
+                }
+            }
+        }
+        owner()
+        snapshot.toStudentRecord(section, id, window, checks.copy(partial = checks.partial || calendarFailure != null))
     }
 
     // Additional submission reads are exclusive to an explicit refresh. The
@@ -126,6 +164,8 @@ internal class AccountStudentContext(
     ): SubmissionChecks {
         val at = now()
         val overdue = window.endExclusive <= at
+        val interval = window.candidateStart(at) until window.endExclusive
+        val requested = window.start until window.endExclusive
         val events = snapshot.events.filter {
             it.accountId == session.account.id &&
                 !it.stale &&
@@ -133,16 +173,23 @@ internal class AccountStudentContext(
                 it.eventType == "due" &&
                 it.assignmentId != null &&
                 it.courseId != null &&
-                it.start in window.start until window.endExclusive &&
-                (overdue || it.start >= at)
-        }.sortedBy { if (overdue) -it.start else it.start }.distinctBy { it.assignmentId }
+                (it.start in interval || (it.extension?.due ?: it.start) in requested)
+        }.sortedWith(
+            compareBy<CalendarEvent> {
+                val due = it.extension?.due ?: it.start
+                if (overdue || due in requested && due >= at) 0 else 1
+            }.thenBy {
+                val due = it.extension?.due ?: it.start
+                if (overdue || due < window.start || due < at) -due else due
+            }
+        ).distinctBy { it.assignmentId }
         if (events.isEmpty()) return SubmissionChecks()
         val checked = mutableMapOf<Long, SubmissionStatus>()
         val result = appResult(PortalType.MOODLE) {
             transport(session).use { source ->
                 val api = MoodleGateway(source, AjaxMoodleApiClient(source), allowSubmissionPageFallback = false)
                 withTimeoutOrNull(15_000) {
-                    for (event in events.take(8)) {
+                    for (event in events.take(SUBMISSION_LIMIT)) {
                         checkOwner()
                         val assignmentId = requireNotNull(event.assignmentId)
                         val item = Assignment(assignmentId, requireNotNull(event.courseId), 0, event.name, due = event.start, accountId = session.account.id)
@@ -160,14 +207,19 @@ internal data class SubmissionChecks(
     val attempts: Map<Long, SubmissionStatus> = emptyMap(),
     val failure: ServiceFailureKind? = null,
     val partial: Boolean = false
-)
+) {
+    fun status(event: CalendarEvent, accountId: String): SubmissionStatus? {
+        if (event.accountId != accountId || event.stale || event.eventType != "due" || !event.deadline) return null
+        return event.assignmentId?.let { attempts[it] }
+    }
+}
 
 internal fun PortalSnapshot.toStudentRecord(section: StudentSection, id: String, window: StudentWindow, checks: SubmissionChecks = SubmissionChecks()): StudentRecord {
     val stamp = sectionSync[section] ?: SectionSync()
     fun origin(path: String, field: String, items: Any, at: Long = stamp.lastSuccessAt, failure: ServiceFailureKind? = stamp.failure, partial: Boolean = false) = StudentProvenance(section, path, field, at, practiceDigest(listOf(id, section.name, at.toString(), items.toString())), failure, partial)
     return when (section) {
         StudentSection.GRADES -> {
-            val partial = transcript.semesters.isEmpty() || transcript.semesters.any { it.courses.isEmpty() }
+            val partial = transcript.semesterRowsMissing || transcript.semesters.any { it.courses.isEmpty() }
             StudentRecord.Grades(origin("/api/sinh-vien/bang-diem", "bySemester", transcript, partial = partial), transcript)
         }
         StudentSection.TIMETABLE -> {
@@ -182,14 +234,19 @@ internal fun PortalSnapshot.toStudentRecord(section: StudentSection, id: String,
             val statuses = requested.mapNotNull { date ->
                 calendarMonths.singleOrNull { it.accountId == id && it.year == date.year && it.month == date.monthNumber }
             }
-            val at = if (statuses.size != requested.size) 0L else statuses.minOf { it.lastSuccessAt }
-            val partial = statuses.size != requested.size || statuses.any { it.failed } || checks.partial
-            val tasks = events.filter { it.accountId == id && it.deadline && it.start in window.start until window.endExclusive }
+            var at = if (statuses.size != requested.size) 0L else statuses.minOf { it.lastSuccessAt }
+            var usedExtension = false
+            val tasks = events.asSequence().filter { it.accountId == id && it.deadline }
                 .mapNotNull { event ->
-                    val course = courses.firstOrNull { it.accountId == id && it.id == event.courseId }?.shortname.orEmpty()
-                    val status = event.assignmentId?.let { checks.attempts[it] }?.takeUnless { event.stale }
-                    val due = status?.extensionDue ?: event.start
+                    val status = checks.status(event, id)
+                    val cachedExtension = event.extension.takeUnless { status?.extensionKnown == true }
+                    val due = status?.extensionDue ?: cachedExtension?.due ?: event.start
                     if (due !in window.start until window.endExclusive) return@mapNotNull null
+                    if (cachedExtension != null) {
+                        at = minOf(at, cachedExtension.checkedAt)
+                        usedExtension = true
+                    }
+                    val course = courses.firstOrNull { it.accountId == id && it.id == event.courseId }?.shortname.orEmpty()
                     val submitted = when {
                         status == null -> event.submitted
                         status.submitted -> true
@@ -197,9 +254,11 @@ internal fun PortalSnapshot.toStudentRecord(section: StudentSection, id: String,
                         else -> null
                     }
                     DueTask(event.name, due, course, submitted, status?.requiresSubmission ?: event.needsAction, event.stale, status?.canSubmitNow)
-                }.sortedBy { it.due }
-            val path = if (checks.attempts.isEmpty()) "core_calendar_get_calendar_monthly_view" else "core_calendar_get_calendar_monthly_view + mod_assign_get_submission_status"
-            val field = if (checks.attempts.isEmpty()) "weeks.days.events" else "weeks.days.events + lastattempt"
+                }.sortedBy { it.due }.toList()
+            val partial = statuses.size != requested.size || statuses.any { it.failed } || checks.partial || tasks.any { it.stale }
+            val includesStatus = usedExtension || checks.attempts.isNotEmpty()
+            val path = if (includesStatus) "core_calendar_get_calendar_monthly_view + mod_assign_get_submission_status" else "core_calendar_get_calendar_monthly_view"
+            val field = if (includesStatus) "weeks.days.events + lastattempt" else "weeks.days.events"
             val error = checks.failure ?: stamp.failure?.takeIf { partial || it == ServiceFailureKind.SIGN_IN }
             StudentRecord.Deadlines(origin(path, field, tasks, at, error, partial = partial), tasks)
         }

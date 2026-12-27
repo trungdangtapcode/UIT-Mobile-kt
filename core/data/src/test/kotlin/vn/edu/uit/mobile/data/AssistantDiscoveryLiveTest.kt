@@ -40,6 +40,60 @@ class AssistantDiscoveryLiveTest {
         }
     }
 
+    @Test fun publicSearchOnlyAnswersUseRealSourcesWithoutAnAiConnection() = runBlocking {
+        assumeTrue(System.getProperty("uit.discovery.live") == "true")
+        val output = java.io.File(requireNotNull(System.getProperty("uit.assistant.live.output"))).apply { mkdirs() }
+        val questions = mapOf(
+            "u01" to "Quà tặng đầu năm học 2026–2027 của UIT nhận khi nào, ở đâu và cần mang theo gì?",
+            "u03" to "Tôi đã khám sức khỏe ở nơi khác rồi thì có cần khám lại ở UIT không?",
+            "b01" to "Hiện tại UIT trả học bổng qua ngân hàng nào? Có thay đổi gì không?"
+        )
+        val passed = mutableListOf<String>()
+        for ((key, question) in questions) {
+            val inbox = AssistantMemory()
+            val memory = AssistantMemory()
+            val notices = LocalAnnouncementRepository(PublicAnnouncementClient(), inbox)
+            notices.initialize()
+            val bank = key == "b01"
+            if (bank) notices.configure(AnnouncementSource.CTSV, true)
+            val scope = AssistantScope(
+                if (bank) setOf(AnnouncementSource.CTSV) else setOf(AnnouncementSource.PORTAL),
+                online = true,
+                discoverForum = !bank
+            )
+            val repository = LocalAssistantRepository(memory, notices, { error("Search mode cannot use an AI provider") })
+            val id = repository.create("UIT", scope)
+            val start = System.nanoTime()
+            repository.search(id, question, "Vietnamese")
+            val turn = repository.library.value.workspaces.single().turns.single()
+            assertEquals(AssistantTurnStatus.COMPLETE, turn.status)
+            assertTrue(turn.model.isBlank())
+            AssistantRules.verify(turn.facts, turn.evidence)
+            val used = turn.facts.flatMap { it.references }.map { it.evidenceId }.toSet()
+            val cited = turn.evidence.filter { it.id in used }
+            val excerpts = turn.facts.joinToString(" ") { it.text }.lowercase()
+            val valid = when (key) {
+                "u01" -> cited.any { it.forum?.topicId == 164929L } &&
+                    listOf("10/11/2026", "14/11/2026", "a103", "thư viện", "thẻ sinh viên").all(excerpts::contains)
+                "u03" -> cited.any { it.forum?.topicId == 164602L } &&
+                    cited.any { it.source == AnnouncementSource.PORTAL && "dang-ky-kham-suc-khoe" in it.url } &&
+                    "nơi khác" in excerpts &&
+                    "điện tử" in excerpts &&
+                    cited.none { it.publishedDate.startsWith("2014") }
+                else -> cited.any { it.source == AnnouncementSource.CTSV && "thay-doi-ngan-hang" in it.url } &&
+                    "pvcombank" in excerpts &&
+                    "2026" in excerpts &&
+                    cited.any { it.source == AnnouncementSource.CTSV && "nhan-hoc-bong-theo-nd-179" in it.url } &&
+                    cited.all { it.publishedDate.startsWith("2026") }
+            }
+            if (valid) passed += key
+            println("PUBLIC_METRIC search=$key matched=$valid status=${turn.discovery?.status} retrieved=${turn.evidence.size} cited=${cited.size} stale=${cited.count { it.offline }} elapsedMs=${(System.nanoTime() - start) / 1000000}")
+            java.io.File(output, "discovery-$key-library.json").writeText(requireNotNull(memory.read("library")))
+            java.io.File(output, "discovery-$key-notices.json").writeText(inbox.read("inbox").orEmpty())
+        }
+        assertEquals(questions.keys.toList(), passed)
+    }
+
     @Test fun publicGiftAndHealthSourcesAreDiscoverableFromACleanLibrary() = runBlocking {
         assumeTrue(System.getProperty("uit.discovery.live") == "true")
         val client = AnonymousForumClient()

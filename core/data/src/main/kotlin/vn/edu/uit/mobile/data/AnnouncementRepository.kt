@@ -154,13 +154,13 @@ class LocalAnnouncementRepository(
         it.copy(sources = it.sources + (source to status.copy(enabled = enabled, checkedAt = if (enabled) 0 else status.checkedAt)), pending = it.pending.filterNot { url -> it.items.any { item -> item.url == url && item.source == source } }.toSet())
     }
     override suspend fun alerts(enabled: Boolean) = change { it.copy(alertsEnabled = enabled, pending = emptySet()) }
-    override suspend fun discover(source: AnnouncementSource, page: Int): AnnouncementPage = withContext(Dispatchers.IO) {
+    override suspend fun discover(source: AnnouncementSource, page: Int, terms: List<CampusTerm>): AnnouncementPage = withContext(Dispatchers.IO) {
         load()
         val token = mutex.withLock {
             require(state.value.sources.getValue(source).enabled && page in 0..2)
             generation
         }
-        val result = remote.list(source, page)
+        val result = if (source == AnnouncementSource.CTSV && terms.isNotEmpty()) remote.searchCtsv(terms, page) else remote.list(source, page)
         mutex.withLock { check(generation == token && state.value.sources.getValue(source).enabled) }
         result
     }

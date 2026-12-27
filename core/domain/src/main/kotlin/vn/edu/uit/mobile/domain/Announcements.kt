@@ -80,7 +80,7 @@ interface AnnouncementRepository {
     suspend fun configure(source: AnnouncementSource, enabled: Boolean)
     suspend fun alerts(enabled: Boolean)
     suspend fun open(url: String): AnnouncementDocument
-    suspend fun discover(source: AnnouncementSource, page: Int): AnnouncementPage = error("Source discovery unavailable")
+    suspend fun discover(source: AnnouncementSource, page: Int, terms: List<CampusTerm> = emptyList()): AnnouncementPage = error("Source discovery unavailable")
     suspend fun readDiscovered(item: OfficialAnnouncement): AnnouncementDocument = open(item.url)
     suspend fun markRead(url: String, revision: String? = null)
     suspend fun save(url: String, saved: Boolean)

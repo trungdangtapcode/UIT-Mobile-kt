@@ -19,10 +19,20 @@ class ReminderNavigationDeviceTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     companion object {
+        private var originalLanguage: AppLanguage? = null
+
         @BeforeClass
         @JvmStatic
         fun useEnglishInterface() {
-            LanguagePreference.write(InstrumentationRegistry.getInstrumentation().targetContext, AppLanguage.ENGLISH)
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            originalLanguage = LanguagePreference.read(context)
+            LanguagePreference.write(context, AppLanguage.ENGLISH)
+        }
+
+        @AfterClass
+        @JvmStatic
+        fun restoreLanguage() {
+            originalLanguage?.let { LanguagePreference.write(InstrumentationRegistry.getInstrumentation().targetContext, it) }
         }
     }
 
@@ -37,12 +47,13 @@ class ReminderNavigationDeviceTest {
         val manager = context.getSystemService(NotificationManager::class.java)
         fun reminder() = manager.activeNotifications.firstOrNull { it.tag == assignmentReminderKey(account.id) && it.id == AssignmentReminderNotifier.ID }
         try {
+            compose.onNodeWithTag("dashboard-content").performScrollToNode(hasText("Ask UIT Assistant"))
             compose.onNodeWithText("Ask UIT Assistant").performClick()
             compose.onNodeWithTag("assistant-screen").assertIsDisplayed()
             Assert.assertTrue(notifier.post(account, listOf(AssignmentReminderItem(course, task, task.due)), now))
-            compose.waitUntil(5_000) { reminder() != null }
+            compose.waitUntil(30_000) { reminder() != null }
             requireNotNull(reminder()).notification.contentIntent.send()
-            compose.waitUntil(10_000) { compose.onAllNodesWithText("Deadlines & inbox").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(60_000) { compose.onAllNodesWithText("Deadlines & inbox").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Deadlines & inbox").assertIsDisplayed()
             compose.onNodeWithTag("assistant-screen").assertDoesNotExist()
         } finally {

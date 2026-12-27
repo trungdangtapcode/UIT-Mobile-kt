@@ -200,10 +200,10 @@ fun scheduleColor(kind: ScheduleKind): Color = when (kind) {
     else -> WorkspaceColors.Ocean
 }
 
-@Composable fun ScheduleCard(entry: ScheduleEntry, onClick: () -> Unit = {}) {
+@Composable fun ScheduleCard(entry: ScheduleEntry, modifier: Modifier = Modifier, onClick: () -> Unit = {}) {
     val accent = readableAccent(scheduleColor(entry.kind))
     val timeWidth = 48.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
-    Surface(onClick = onClick, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
+    Surface(onClick = onClick, color = Color.Transparent, modifier = modifier.fillMaxWidth()) {
         Column {
             Row(Modifier.padding(vertical = 16.dp, horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.width(timeWidth), verticalArrangement = Arrangement.spacedBy(4.dp)) {

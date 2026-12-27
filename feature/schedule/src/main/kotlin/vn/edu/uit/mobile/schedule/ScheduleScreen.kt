@@ -286,6 +286,16 @@ fun ScheduleContent(state: ScheduleState, onIntent: (ScheduleIntent) -> Unit = {
         "Week" -> week.plus(6, DateTimeUnit.DAY)
         else -> first
     }
+    val agendaMotion = key(mode, state.focusRequest) {
+        rememberPaneMotion(first) { previous, selectedDate ->
+            val days = previous.daysUntil(selectedDate)
+            when {
+                mode == "Day" && kotlin.math.abs(days) == 1 -> days
+                mode == "Week" && kotlin.math.abs(days) == 7 -> days / 7
+                else -> 0
+            }
+        }
+    }
     val visibleMonths = state.snapshot.calendarMonths.filter {
         it.year == first.year && it.month == first.monthNumber || it.year == last.year && it.month == last.monthNumber
     }
@@ -331,13 +341,14 @@ fun ScheduleContent(state: ScheduleState, onIntent: (ScheduleIntent) -> Unit = {
                     TextButton(shape = TechnicalShapes.Control, onClick = { onIntent(ScheduleIntent.Date(today())) }) { Text(stringResource(R.string.sched_today)) }
                 }
                 if (mode == "Day") {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val dateBar = key(week, state.focusRequest) { Modifier.daySelection(state.anchor.dayOfWeek.isoDayNumber - 1) }
+                    Row(Modifier.fillMaxWidth().then(dateBar), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         repeat(7) { offset ->
                             val date = week.plus(offset, DateTimeUnit.DAY)
                             val active = date == state.anchor
                             val dayDescription = stringResource(R.string.sched_show_day, date.toString())
                             Column(
-                                Modifier.weight(1f).clip(TechnicalShapes.Control).background(if (active) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                Modifier.weight(1f).clip(TechnicalShapes.Control)
                                     .clickable { onIntent(ScheduleIntent.Date(date)) }.padding(vertical = 10.dp).semantics {
                                         this.selected = active
                                         contentDescription = dayDescription
@@ -345,8 +356,8 @@ fun ScheduleContent(state: ScheduleState, onIntent: (ScheduleIntent) -> Unit = {
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(shortWeekday(date.dayOfWeek), style = MaterialTheme.typography.labelSmall, color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("${date.dayOfMonth}", style = MaterialTheme.typography.titleMedium, color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                                Text(shortWeekday(date.dayOfWeek), style = MaterialTheme.typography.labelSmall, color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("${date.dayOfMonth}", style = MaterialTheme.typography.titleMedium, color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                             }
                         }
                     }
@@ -382,11 +393,13 @@ fun ScheduleContent(state: ScheduleState, onIntent: (ScheduleIntent) -> Unit = {
         if (visibleMonths.any { it.failed }) {
             item { CalendarSyncNotice(visibleMonths) { onRetryCalendar(visibleMonths) } }
         } else if (entries.isEmpty()) {
-            item { EmptyState(stringResource(R.string.sched_empty_title), stringResource(R.string.sched_empty_body, modeLabel(mode))) }
+            item { EmptyState(stringResource(R.string.sched_empty_title), stringResource(R.string.sched_empty_body, modeLabel(mode)), modifier = agendaMotion) }
         }
         entries.groupBy { dateText(it.start) }.forEach { (date, rows) ->
-            item(key = "date:$date") { SectionHeading(friendlyDate(LocalDate.parse(date)), if (mode == "Week") stringResource(R.string.sched_week_count, rows.size) else null) }
-            rows.forEach { entry -> item(key = entry.key) { ScheduleCard(entry) { selected = entry } } }
+            item(key = "date:$date") {
+                Box(agendaMotion) { SectionHeading(friendlyDate(LocalDate.parse(date)), if (mode == "Week") stringResource(R.string.sched_week_count, rows.size) else null) }
+            }
+            rows.forEach { entry -> item(key = entry.key) { ScheduleCard(entry, agendaMotion) { selected = entry } } }
         }
     }
     selected?.let { entry ->

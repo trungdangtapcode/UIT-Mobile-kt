@@ -1,6 +1,7 @@
 package vn.edu.uit.mobile
 
 import android.app.Application
+import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -79,6 +80,44 @@ class ForumDesignTest {
         compose.onNodeWithText("Concealed answer").assertExists()
         compose.onNodeWithText("Hide content").performClick()
         compose.onNodeWithText("Concealed answer").assertDoesNotExist()
+    }
+
+    @Test fun returningDuringTopicMotionRestoresTheOriginalRowWithoutReopening() {
+        val topics = (1L..40L).map { ForumFixtures.topic.copy(id = it, title = "Public topic $it") }
+        val list = state().copy(topics = topics)
+        var value by mutableStateOf(list)
+        var loads = 0
+        compose.setContent {
+            UitTheme(dark = true, dynamic = false) {
+                ForumContent(
+                    value,
+                    onTopic = { id, _, _ ->
+                        loads++
+                        value = value.copy(topic = topics.single { it.id == id }, loading = true)
+                    },
+                    onBack = { value = list }
+                )
+            }
+        }
+        compose.onNodeWithTag("forum-list").performScrollToIndex(18)
+        val row = compose.onNodeWithText("Public topic 20")
+        val before = row.getUnclippedBoundsInRoot().top
+        compose.mainClock.autoAdvance = false
+        try {
+            row.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeBy(48)
+            compose.onNodeWithTag("forum-list").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Back").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeBy(240)
+            compose.onNodeWithTag("forum-topic-empty").assertDoesNotExist()
+            row.assertIsDisplayed()
+            org.junit.Assert.assertEquals(before, row.getUnclippedBoundsInRoot().top)
+            org.junit.Assert.assertEquals(1, loads)
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
     }
 
     @Test fun publicFeed390() {

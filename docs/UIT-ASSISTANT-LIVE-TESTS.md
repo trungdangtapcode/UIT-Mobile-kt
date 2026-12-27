@@ -34,8 +34,12 @@ citations.
 Use the matching case ID below to find the English verification criteria and
 source requirements later in this guide. Send only the question, without source
 URLs or answer notes. U02 follows U01; G04 and G05 follow the GPA target discussion.
-R01–R03 and R05 include setup instructions for the tester. These translations do
-not change the NOT RUN status or authorize access to another person's account.
+R01–R03 and R05 include setup instructions for the tester. A local routing
+check on 2026-12-27 sent B01–B08 and U01–U06 to the public question path
+and D01–D04 and G01–G06 to My UIT data. The check inspected the routing
+decision only, without network access. It exercised both D01 messages and
+the GPA follow-up sequence. An additional mixed personal-score and policy
+prompt was kept out of public storage and provider input.
 
 | Mã ca | Câu hỏi / thao tác kiểm thử tiếng Việt |
 | --- | --- |

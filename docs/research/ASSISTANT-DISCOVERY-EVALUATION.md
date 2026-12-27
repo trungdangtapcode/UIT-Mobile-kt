@@ -122,3 +122,63 @@ The optional live Direct generation check with `gpt-6-luna` returned HTTP
 validation and local search checks above remain separate from that release
 gate. Live generation under a valid credential, physical-phone performance
 and the full manual question matrix remain open.
+
+## PR #106 regression review, 2026-12-27 UTC
+
+Review baseline `c714a79` reproduced ten issues with 14 failing assertions
+and two passing controls. The same 16 supplemental checks passed after
+the fixes. Permanent tests cover the following boundaries.
+
+| Area | Expected result | Regression test |
+| --- | --- | --- |
+| Mixed score and policy question | No public callback, provider request or shared turn. Protect old turns from display and replay. | `AssistantDiscoveryTest`, `AssistantDesignTest`, `StudentChatDesignTest` |
+| Two linked students | A partial summary retains A's course rows with their own date. Academic cannot fill a missing field from B. | `StudentServicesRepositoryTest`, `StudentChatDesignTest` |
+| Discovery before sync | The feed still queues each eligible notification, including an image-only notice with no excerpt. A read acknowledgment remains effective. | `AnnouncementRepositoryTest` |
+| Personal extension | A due date moved from yesterday into the next 48 hours appears once. A subsequent offline read retains the date and discards the submission permission. | `StudentServicesRepositoryTest`, `RoomSnapshotStoreTest` |
+| Session expiry | Unverified quizzes cannot trigger new alerts. A later failed forum cannot undo an earlier successful read. | `OfflinePortalRepositoryTest` |
+| Semester and goal changes | A current-term question clears the historical selection. A follow-up on the same snapshot uses edits. Changing the source invalidates them. | `StudentGradesTest`, `StudentChatDesignTest` |
+| Public archives | Follow the next advertised page when needed. Withhold a conflicting year and disclose an incomplete search. | `AssistantDiscoveryTest` |
+
+An independent integer search enumerated possible scores in hundredths for
+5,000 seeded combinations of credit counts, targets, scores and strictness.
+All matched the decimal solver. A separate 2,880-case deadline matrix covered
+all month starts from 2024 through 2028, two account identities with the same
+assignment ID, and the inclusive start and exclusive end of the 48-hour window.
+A supplemental 3,240-case matrix used three consecutive months from every
+month start over the same five years. Each month returned rows, an empty
+response or a failure. Both processing orders preserved the untouched
+account, kept only unresolved rows stale and recovered on a successful retry.
+These checks describe calculation and filtering behavior on controlled data.
+
+The question bank also passed a routing check for all 24 prompts. The check
+separated public questions from personal deadline and grade reads and checked
+the grade follow-up sequence. It did not evaluate 24 provider answers. A second
+set of ten first-person score questions and six public controls exposed seven
+missed disclosures in the initial fix. All 16 took the intended paths after
+adding grade abbreviations, self-reported scores and higher-precision values.
+These examples are a small regression set. Unrecognized phrasing remains a
+risk in the public composer.
+
+At 14:54 UTC, a fresh run of the production public clients returned the
+expected gift and health topics in first place for the retrieval probes.
+The separate search-only conversation tests found the required passages for
+U01, U03 and B01, with two cited sources for each question. U01 took 1,120 ms,
+U03 took 1,005 ms and B01 took 2,471 ms on this host. All six source versions
+matched the earlier table. The checks used anonymous reads and no provider.
+The screens were replayed through native Compose at 360, 390 and 412 dp.
+The tests opened the quote for each of the six sources, scrolled to the
+close action, reopened the source and checked the URL passed to the original
+article action. The 412 dp test used 1.3× text. The callback captured URLs
+without launching a browser.
+
+Run the focused permanent regressions locally with JDK 21 and the Android SDK.
+
+```sh
+./gradlew --continue :core:domain:test --tests '*StudentGradesTest' \
+  :core:database:testDebugUnitTest --tests '*RoomSnapshotStoreTest' \
+  :core:data:testDebugUnitTest --tests '*AnnouncementRepositoryTest' \
+  --tests '*AssistantDiscoveryTest' --tests '*OfflinePortalRepositoryTest' \
+  --tests '*StudentServicesRepositoryTest' \
+  :app:testDebugUnitTest --tests '*StudentChat*Test' \
+  --tests '*AssistantDesignTest' --tests '*WidgetNavigationTest'
+```

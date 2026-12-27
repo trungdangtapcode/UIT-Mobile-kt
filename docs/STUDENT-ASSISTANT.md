@@ -17,16 +17,22 @@ write, attachment download or transcript export capability.
    from the ordinary assistant composer can lead directly to the permission
    screen. The requested category is marked and remains unchecked.
 4. Review the source and last successful save time. **Refresh this answer**
-   reads only its categories. For a calendar question it fetches the months
-   touched by that time range. A failed refresh keeps the prior data and date.
+   reads only its categories. For upcoming Moodle deadlines the calendar
+   request also covers the last 30 days to find recent personal extensions.
+   A failed refresh keeps the prior data and date.
 5. Choose the lock row or settings icon to adjust access. **Revoke access and
    clear chat** removes the grant, questions, answers and pending work. The
-   trash action clears turns while retaining the current category choices.
+   trash action clears turns and the unsent draft while retaining the
+   current category choices.
 
 ## Boundaries
 
-The account adapter reads the selected snapshot row. The combined home-screen
-snapshot can contain multiple people and is never an assistant data source.
+The account adapter reads only the selected snapshot row. The combined
+home-screen snapshot can include several accounts and is never an assistant
+data source. The Academic screen takes profile, transcript and student services
+from one Portal account. The first linked Portal account takes precedence over
+legacy DAA data. A missing section stays unavailable for that person even if a
+second account has a complete record.
 The Portal account created by the unified sign-in is paired only with an
 unambiguous Courses session from the expected origin and the same positive
 service identity. Unrelated Moodle sessions stay separate. A change to a
@@ -79,12 +85,25 @@ a 15-second budget for status reads. The adapter uses AJAX only and never opens
 an assignment page to infer submission. Calendar action buttons are insufficient
 to establish permission. A positive result requires explicit submission access,
 enabled submissions, an unlocked attempt and a pending state. Missing fields,
-unavailable methods and stale events stay unresolved. The phone applies a
-personal extension to the displayed window when supplied. It keeps these
-permission results in the current answer only. A later question checks the
-cache again or offers another refresh. Submitted tasks are hidden. Display
-limits are 12 deadlines, 25 meetings and six tuition periods, with omitted
-counts shown.
+unavailable methods and stale events stay unresolved. Submission permissions
+exist only for the current answer. Submitted tasks are hidden. Display limits
+are 12 deadlines, 25 meetings and six tuition periods, with omitted counts shown.
+
+For an upcoming window the adapter considers assignments from the previous
+30 days as well as the requested dates. It checks tasks already due in the
+window first, then recent earlier deadlines. Hitting the eight-assignment or
+time limit marks coverage as incomplete. An extension with an original date
+outside that lookback may be missed if no override is already cached.
+
+The effective deadline determines which answer contains a task. For example,
+an assignment originally due yesterday with a personal extension until this
+evening belongs in the next 48 hours and leaves the overdue list. The app
+keeps the override and check time with the account's calendar event in Room.
+A later calendar read preserves it only when the event, assignment, course
+and original due time still agree. An explicit zero from the submission API
+clears it. A missing field preserves the last known value. Schedule, Today,
+Inbox and the widget consume the projected event time while the source month
+still determines which calendar read can remove it.
 
 ## Reading official values
 
@@ -97,12 +116,20 @@ labels in the localized interface and displays each available value.
 | Overall GPA | `summary.gpa_all` |
 | Semester GPA | `semester_groups[].average_point` |
 
-A reported value can be shown even when course rows are incomplete. The
-lowest reported semester average is a comparison across the available
-semesters. It does not establish which course caused a change. The transcript
+If the server returns a GPA summary without the semester list or omits
+course collections, the app updates the summary and retains the last
+complete semester rows for that account. Both the assistant and Academic
+show the older row timestamp separately, including when that timestamp is
+unknown. The app skips official reconciliation for that combination. An
+explicit empty semester array clears the old rows.
+
+The lowest reported semester average compares available semester summaries
+from a complete response. It does not establish which course caused a change. The transcript
 sheet shows the selected term's course and component scores from the same
 account. If the term is ambiguous, select it in the answer. The next grade
-question can reuse that selection. A refresh that cannot identify the same
+question can reuse that selection. Asking about the current term clears
+previously selected historical years and semesters. If multiple terms still
+qualify, the student chooses one. A refresh that cannot identify the same
 term requires an explicit selection again.
 
 For official reconciliation, the [published credit-system regulation,
@@ -127,6 +154,14 @@ selected semester supplies credits and completed scores. An editable field
 represents each pending score. Completed results remain fixed. Zero-credit,
 exempt and I, M or BL rows are outside this scenario. Missing credits, unknown
 statuses, invalid scores and ambiguous terms prevent a definitive average.
+
+The current target, strict comparison and per-course edits belong to the
+private turn. A follow-up uses the edited scenario only for the same account,
+semester and transcript version. Changing the account or permissions clears
+private turns. A new snapshot or a different semester can use values stated
+in the new question, with no estimates inherited from the old record. Asking
+for an all-tens scenario or fixing the highest-credit course replaces earlier
+course estimates for that scenario.
 
 For included credits $c_i$ and scores $g_i$, the numerator is
 $N = \sum_i c_i g_i$ and the denominator is $D = \sum_i c_i$. The estimated

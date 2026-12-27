@@ -71,6 +71,9 @@ assistant may read. Questions, results and estimates stay in memory on the
 phone. This mode has no external AI connection, conversation export or public
 chat history. Refreshing a category contacts its UIT service. A deadline
 refresh can also check the submission status of up to eight assignments.
+To account for extensions, upcoming deadline checks include the last 30 days.
+The course cache can retain the confirmed extended due time and when it was
+checked. Permission to submit is checked again on explicit refresh.
 Changing access, replacing the linked session, revoking permission or ending
 the app process clears the private conversation. Clearing a conversation
 retains the underlying academic and course records used elsewhere in the app.
@@ -81,9 +84,12 @@ across sign-ins on the device. Online discovery is optional. The app sends
 only predefined topic phrases to the selected CTSV or public Forum searches.
 UIT servers can see the requested pages and the network address just as for
 other public reads. The app can store the passages used for citations.
-Recognized personal questions open My UIT data. Automatic recognition can miss
-unusual wording. Keep personal information out of public questions and use the
-private screen for account-specific records.
+Recognized personal questions open My UIT data. The app hides earlier turns
+it recognizes as containing sensitive identifiers or personal grades in the
+public workspace. They are excluded from later AI context and can be deleted
+explicitly. Automatic recognition can miss unusual wording. Keep personal
+information out of public questions and use the private screen for
+account-specific records.
 
 A new installation has no active external AI connection. You may connect
 directly to OpenAI, authorize an eligible ChatGPT plan or configure an HTTPS

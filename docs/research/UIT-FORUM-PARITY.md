@@ -346,3 +346,18 @@ matched-reply discovery, nested media, historical versions, signed-in
 permission changes and accessibility on a handset remain separate tests.
 The assistant makes no account, tracking, draft, timing or notification calls
 to Forum.
+
+## PR #106 follow-up · Bounded search pagination (F05)
+
+On 2026-12-27 at 14:16 UTC, anonymous mobile-sized GETs to the
+[public scholarship search](https://forum.uit.edu.vn/search.json?q=h%E1%BB%8Dc%20b%E1%BB%95ng&page=1)
+and [page two](https://forum.uit.edu.vn/search.json?q=h%E1%BB%8Dc%20b%E1%BB%95ng&page=2)
+returned HTTP 200. The first response set `grouped_search_result.more_full_page_results`
+to true. The second page added 50 distinct topic IDs in that capture.
+At 14:30 UTC the public root still reported Discourse 2026.10.0-latest,
+revision `b81bee142d364526b432788251986871952b5ddb`. The upstream
+[search serializer](https://github.com/discourse/discourse/blob/main/app/serializers/grouped_search_result_serializer.rb)
+exposes this pagination field. The app follows the server flag without assuming
+a fixed page size. Selection remains limited to authorized public topics and
+uses only the opening post. These observations do not establish member search
+or matched-reply parity.

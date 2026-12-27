@@ -1,6 +1,6 @@
 # UIT Mobile Privacy Policy and Terms of Use
 
-Repository draft, version 0.3, November 27, 2026. This draft describes the
+Repository draft, version 0.4, December 27, 2026. This draft describes the
 project's current data practices and proposed acceptance language. The
 acceptance screens below are proposals for a future app release.
 
@@ -65,6 +65,25 @@ session.
   browsing and synchronization activity.
 
 ### 4. Optional AI and external processing
+
+In **My UIT data**, you choose a linked account and which saved records the
+assistant may read. Questions, results and estimates stay in memory on the
+phone. This mode has no external AI connection, conversation export or public
+chat history. Refreshing a category contacts its UIT service. A deadline
+refresh can also check the submission status of up to eight assignments.
+Changing access, replacing the linked session, revoking permission or ending
+the app process clears the private conversation. Clearing a conversation
+retains the underlying academic and course records used elsewhere in the app.
+Remove the account to delete its normal app cache.
+
+**Public UIT sources** uses a separate encrypted conversation history shared
+across sign-ins on the device. Online discovery is optional. The app sends
+only predefined topic phrases to the selected CTSV or public Forum searches.
+UIT servers can see the requested pages and the network address just as for
+other public reads. The app can store the passages used for citations.
+Recognized personal questions open My UIT data. Automatic recognition can miss
+unusual wording. Keep personal information out of public questions and use the
+private screen for account-specific records.
 
 A new installation has no active external AI connection. You may connect
 directly to OpenAI, authorize an eligible ChatGPT plan or configure an HTTPS

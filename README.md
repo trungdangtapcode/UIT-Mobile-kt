@@ -68,16 +68,19 @@ Direct semantic/RRF modes. See [measured research](docs/research/COURSE-RETRIEVA
 and [the original remaining gates](docs/research/SEMANTIC-COURSE-SEARCH.md#november-5-implementation-increment).
 Issue #52 remains open for page-aware PDF navigation and broader evaluation.
 
-[UIT Assistant](docs/UIT-ASSISTANT.md) adds encrypted local workspaces, multi-turn
-questions over selected official notices, read-only search/read tools, inspectable
-citations and editable local checklists. It uses the existing direct/gateway AI
-connection. Selected public [Forum context](docs/FORUM-AI.md) is available. Personal academic
-context and course documents in general chat remain later phases in the [broader design](docs/research/UIT-ASSISTANT.md). See the
-[evaluation record](docs/research/UIT-ASSISTANT-EVALUATION.md) for live verification
-and provider-access limits.
-The [real-source acceptance questions](docs/UIT-ASSISTANT-LIVE-TESTS.md) cover
-public discovery, the PVComBank change and pending personal-context/GPA checks;
-they distinguish researched sources from app test results.
+[UIT Assistant](docs/UIT-ASSISTANT.md) supports two ways to check an answer.
+
+- **Public UIT sources** can search selected feeds, CTSV archives and the public
+  Forum. Without an AI connection, online workspaces show original excerpts and
+  dates. A configured AI service can summarize public evidence. A [pinned Forum
+  topic](docs/FORUM-AI.md) stays within its selected post window.
+- **My UIT data** uses a chosen account and explicit permissions for grades,
+  classes, deadlines or tuition. Questions and calculations run on the phone
+  without an AI key. Reported grades and editable what-if results are separate.
+
+See the [real-source questions](docs/UIT-ASSISTANT-LIVE-TESTS.md) and
+[measured results](docs/research/ASSISTANT-DISCOVERY-EVALUATION.md) for the
+tested cases, source coverage and remaining device and provider checks.
 
 **Knowledge maps** creates an editable concept map from explicitly selected
 course text, with labeled directed relationships and inspectable source copies.
@@ -147,8 +150,13 @@ environment-variable tips and the distinction from CI emulator/device tests.
 
 ## Behavior
 
-* Screens observe Room snapshots immediately. Refreshes replace data in
-  transactions; failed requests retain previously cached portal data.
+* Screens observe Room snapshots immediately. A partial refresh keeps earlier
+  deadlines for failed months and news for failed course forums. Stale items
+  remain labeled until a successful read replaces them. Calendar retry is
+  available from Today, Schedule and Inbox.
+* [Phone motion](docs/design/PHONE-MOTION.md) shows date changes, selected
+  tabs and the return from a Forum topic. The system animation duration scale
+  controls transitions.
 * Authenticated requests are restricted to HTTPS and their exact portal origin.
   Every redirect is checked before cookies are attached. A 303 after a write is
   followed with GET; writes are never replayed across 307/308 redirects.

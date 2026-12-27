@@ -322,3 +322,27 @@ Host review used Robolectric API 35 at 360, 390 and 412 dp. With a zero Compose
 duration scale the 390 dp feed and agenda reached their final frames immediately
 after composition. The schedule portion of the review used test data. Timing on
 a lower-end phone and TalkBack focus on a physical device still need confirmation.
+The return test also checks the origin row's Compose input focus. Input focus
+and accessibility focus are separate acceptance checks.
+
+## 2026-12-27 · Anonymous assistant discovery (F05, F08)
+
+The [discovery evaluation](ASSISTANT-DISCOVERY-EVALUATION.md) documents
+opt-in public Forum search. It uses the same anonymous Site / Discourse
+version recorded above. A fixed public phrase can locate a topic. Reading
+through this connector inspects the first post and up to two supported
+related public links. Pinned topic windows retain their prior behavior.
+
+At 12:33 UTC, anonymous mobile-browser HTML reads of [the gift notice](https://forum.uit.edu.vn/t/164929),
+[the examination clarification](https://forum.uit.edu.vn/t/164602) and
+[the research topic](https://forum.uit.edu.vn/t/165458) returned HTTP 200.
+The date endpoints, both locations and card requirement in the gift result
+matched the opening post. The health result preserved the external examination
+and electronic-record conditions. The research post title and subject matched
+the source used in the motion replay.
+
+This is a content comparison against mobile HTML. Full rendered-web parity,
+matched-reply discovery, nested media, historical versions, signed-in
+permission changes and accessibility on a handset remain separate tests.
+The assistant makes no account, tracking, draft, timing or notification calls
+to Forum.

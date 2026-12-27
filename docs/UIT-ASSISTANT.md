@@ -1,9 +1,34 @@
-# UIT Assistant: architecture and delivery
+# UIT Assistant
 
-Date: 2026-11-04. Stacked on #81 (`feat/official-announcements`).
-Related work: #46, #47 and #55. The [broader proposal](research/UIT-ASSISTANT.md)
-remains a phased design. The initial delivery implements public-announcement
-workspaces; the [Forum digest increment](FORUM-AI.md) adds selected public topics.
+Updated 2026-12-27 for [#90](https://github.com/trungdangtapcode/UIT-Mobile-kt/issues/90).
+The [initial proposal](research/UIT-ASSISTANT.md), [selected Forum topic flow](FORUM-AI.md)
+and [evaluation record](research/ASSISTANT-DISCOVERY-EVALUATION.md) cover the
+design, source boundaries and test evidence.
+
+## Choose a source on your phone
+
+From **Today → Ask UIT Assistant**, choose the path for your question.
+
+| Question | Select | What happens |
+| --- | --- | --- |
+| Where can students collect the start-of-year gift? | Create workspace → Search public UIT sources online → Include public Forum topics | Read original public posts and supported related notices. Check the date and audience. |
+| Which bank handles scholarship payments now? | Turn on online search, enable CTSV in Announcements and select CTSV | The public CTSV search gets a fixed campus phrase. Open a result to see the exact passage. |
+| What is my GPA? | My UIT data → choose an account → Academic transcript | Read both reported metrics on the phone. Select a semester for detailed scores or a scenario. |
+| What is due in the next 48 hours? | My UIT data → Moodle deadlines | Read the saved calendar for the selected account. Refresh explicitly to check available submission status. |
+
+Connecting AI is optional for these flows. An online public workspace shows
+verbatim passages when no provider is connected. With a provider configured,
+the normal send action requests a summary. **Find excerpts without AI** runs
+the public search alone and keeps the connection setting intact. This action
+is also available after a failed provider turn. It requires an explicit tap.
+**My UIT data** always runs locally. UMA has a separate university session
+and sends questions directly to UIT.
+
+A question recognized as personal in the ordinary composer opens the private
+flow before the public workspace is written or a model is called. Detection
+uses a limited set of Vietnamese and English phrases. Select **My UIT data**
+explicitly for anything private, especially when phrasing is unusual. Avoid
+entering credentials or student numbers in any chat.
 
 ## Delivered scope
 
@@ -14,17 +39,17 @@ inspect exact source paragraphs and open the native original-announcement screen
 Successful verified responses can become explicitly reviewed, editable local
 checklists. Creating a workspace or editing configuration never calls a model.
 
-The first connectors are the existing public announcement adapters: Portal UIT,
-CTSV, OEP, Youth, the research office and Information Systems faculty. The assistant
-uses sources enabled by the announcement reader and selected for that workspace.
-A workspace may also attach an explicitly selected public Forum topic/post window,
-independently or alongside notices. Private academic records, course files and
-private messages remain outside this assistant. See [Forum context](FORUM-AI.md)
-for selection, freshness and the anonymous transport boundary.
-No code-execution sandbox, Codex process, CLI, MCP server or hosted backend is
-required for the delivered runtime. The model itself runs through the configured
-API provider. Direct mode uses a personal key entered at runtime; the existing
-optional gateway supports the same client-owned tool loop after updating its code.
+Public sources include Portal UIT, CTSV, OEP, Youth, the research office,
+the Information Systems faculty and the UIT website. Each feed must be enabled
+in Announcements and selected in the workspace. Enabling a feed changes the
+local announcement preference. It does not grant access to private data.
+Public workspaces can also attach an explicitly selected Forum post window.
+Pinned URLs and topic windows stay narrow. Online search and general Forum
+discovery require separate opt-ins. Course files, private messages and private
+academic records are outside the model's tools.
+
+The phone executes the tools. The optional model connection uses Direct OpenAI
+or an HTTPS gateway with the matching discovery protocol.
 The [ChatGPT account connection](CHATGPT-PLAN.md) additionally supports authorized
 plan-backed Responses calls without entering an API key. It adapts the protocol
 and namespaced local source tools while preserving source/evidence boundaries.
@@ -55,11 +80,19 @@ work and should test all existing features before adopting Koog.
 
 ```mermaid
 flowchart TD
-    UI[Compose phone UI] --> VM[AssistantViewModel]
+    UI[Compose phone UI] --> ROUTE{Question and selected context}
+    ROUTE -->|Public| VM[AssistantViewModel]
+    ROUTE -->|Personal| PRIVATE[StudentChatViewModel]
+    PRIVATE --> GRANT[Selected account and permitted categories]
+    GRANT --> RECORD[AccountStudentContext]
+    RECORD --> ROOM[Per-account Room snapshot]
+    RECORD -->|Explicit refresh| READ[Origin-scoped UIT reads]
+    PRIVATE --> MATH[StudentGrades on device]
     VM --> WR[AssistantRepository]
     WR --> DB[Encrypted device-local workspace store]
     WR --> LOOP[AssistantRunner: bounded tool loop]
-    LOOP --> MODEL[AssistantModel adapter]
+    LOOP -->|No provider and online discovery| EXCERPT[Quoted excerpts]
+    LOOP -->|Configured provider| MODEL[AssistantModel adapter]
     MODEL --> HTTP[Existing Ktor AI connection]
     HTTP --> DIRECT[Direct OpenAI Responses]
     HTTP --> GW[Optional HTTPS gateway]
@@ -78,6 +111,10 @@ flowchart TD
 | `core:data/AssistantRepository.kt` | Durable lifecycle, interrupted-turn recovery, serialized requests, mutation fences and local deletion |
 | `core:data/AssistantRunner.kt` | Multi-turn context, model/tool loop, call/time/context budgets and one evidence-repair opportunity |
 | `core:data/AssistantEvidenceTools.kt` | Scope enforcement, local search and text extraction from allowed notices; no generic account or HTTP tool |
+| `core:data/AssistantDiscovery.kt` | Bounded anonymous searches, per-turn handles and related public reads |
+| `core:domain/CampusSearch.kt` | Vietnamese normalization, campus vocabulary and transient BM25 ranking |
+| `core:data/AccountStudentContext.kt` | Selected service leases, section age, focused reads and minimal record types |
+| `core:domain/StudentGrades.kt` | Reported fields, course attempts, decimal arithmetic and unresolved policy checks |
 | `core:data/AssistantProtocol.kt` | Fixed tool declarations, strict final JSON, Responses continuation and structural validation |
 | `ConnectedStudyAiRepository` | Existing encrypted connection and bounded HTTPS transport; connection identity is fenced across the whole run |
 | `feature:dashboard/Assistant*` | Phone workspace list, chat, context inspection, source evidence, connection form and checklist review |
@@ -92,14 +129,14 @@ A workspace has an ID, editable name, immutable source scope, creation time,
 revision and ordered turns. Scope changes require creating a new workspace, so a
 past answer cannot silently acquire a different trust boundary. Public workspaces
 are device-local across SSO sign-ins, with no university account identifier in the
-contract; UI describes this public scope. Future private workspaces need a distinct
-account-owned contract, indexes, cleanup and permission checks.
+contract. Private chats use a separate in-memory state described below.
 
 Each turn retains the question, status, verified facts/references, exact source
 paragraph snapshots, source versions, source dates, retrieval times, completed tool
 names/counts and any explicitly saved checklist. It does not retain API keys,
-university cookies, provider reasoning, raw provider transcripts or debug traces. Persistence format 2 adds Forum scope,
-post metadata and coverage while decoding existing format 1 notice workspaces.
+university cookies, provider reasoning, raw provider transcripts or debug traces.
+Persistence format 3 adds online and public Forum discovery flags and a coverage
+report. Format 1 and 2 records load with these new capabilities off.
 
 The dedicated encrypted `assistant_workspaces` store uses existing Keystore AES-GCM
 storage. Writes publish new state only after persistence succeeds. Unreadable
@@ -116,29 +153,55 @@ change stops the existing transcript from being sent to the new connection.
 
 ## Context and tools
 
-Every send permits relevant public titles and article excerpts from the selected
-scope, together with up to three recent completed chat turns. The composer states
-this transfer; the context sheet lists allowed sources, cached article count and
-source check/failure state. Sending a question does not refresh all feeds silently;
-students can explicitly refresh the enabled announcement feeds before sending.
+Public model calls may include relevant titles and article excerpts from the
+selected scope and up to three recent completed model turns. Search-only turns
+are excluded from provider history. The context sheet lists sources and cache
+coverage. Disabling or enabling a selected feed cancels the active request.
+Opening or creating a workspace never sends a question.
 
 The initial context includes the current Vietnam timestamp and cache coverage.
 Historical answers are labelled as conversation context, not current evidence.
 Every factual answer must reference evidence read during **this request**.
 
-Three fixed tools are available; each enforces the workspace scope:
+The client selects a fixed tool set for the workspace. The first three tools
+serve the original selected-source mode. Online workspaces use the last two.
 
 | Tool | Inputs | Result |
 | --- | --- | --- |
-| `search_announcements` | A query of at most 200 characters; empty lists recent notices | Up to ten cached metadata matches, opaque source IDs and source coverage/freshness |
+| `search_announcements` | A query of at most 200 characters; empty lists recent notices | Up to ten cached BM25 matches, opaque source IDs and source coverage/freshness |
 | `read_announcement` | An ID discovered by search in this request | Allowed versioned text paragraphs, original URL, publication/retrieval metadata and partial/offline flags |
 | `read_forum_topic` | Empty object; topic and post-count scope are selected by the student | Bounded public post paragraphs, authors, revision metadata and explicit partial coverage |
+| `search_uit` | Bounded query, permitted source, optional academic start year and zero-based page | Ranked current-turn handles, source groups and partial or offline status |
+| `read_uit_source` | A handle returned in the same turn | Versioned article or Forum opening post and up to two approved public links |
 
-Search normalizes Vietnamese diacritics, case and punctuation. It counts distinct
-query tokens present in the title/excerpt, ranks by descending matches, then by
-publication date. Empty queries return recent items. This is local lexical search,
-not semantic search or a claim of complete university coverage. Date-range search,
-cohort eligibility inference and a full archive crawl are not implemented here.
+Search uses a transient BM25 index over titles, excerpts and available bodies,
+with Vietnamese accent folding and a versioned campus vocabulary. Each body
+contributes at most 16,000 characters in a 320,000-character body budget.
+The phone preserves accents and wording in evidence. A year range and multiple
+topic matches influence ranking. An explicit current-period request penalizes
+older announcements. The original publication date alone cannot prove that
+a notice has been superseded.
+
+Search may load pages 0–2 of an approved feed. It retains up to four feed
+pages per turn. CTSV search and Forum discovery receive at most two compiled
+topic phrases selected from the original question or follow-up. Arbitrary
+model queries only affect local ranking. A turn allows at most ten remote
+read operations, each with a 15-second limit. An operation may use multiple
+HTTP requests for pagination, redirects or post loading. The client follows
+only validated HTTPS articles from configured Portal, CTSV and UIT origins
+or a public Forum topic when permitted. It does not follow arbitrary links,
+run scripts or open student-service pages during search. The archive request
+to [CTSV](https://ctsv.uit.edu.vn/) uses its public Drupal search route and
+validates canonical article URLs. Search results alone never supply the quote.
+
+Without a provider, the phone tries up to three candidates, stopping after
+two relevant documents. It selects original passages for timing, place,
+required items and applicability where possible. To avoid presenting old
+advice as current, this mode filters passages over one calendar year behind
+an explicitly current request. For undated campus topics, a recent match
+also suppresses articles over two calendar years old. An explicit historical
+year keeps archive results eligible. These are retrieval heuristics. Always
+check source dates, especially for older rules still in effect.
 
 Reading uses the original announcement repository's safe public client and cache.
 The tool does not mark the notice read or change university state. HTML is converted
@@ -215,7 +278,7 @@ use an isolated public citation mode even when a member session exists.
 
 Provider configuration is shared with the existing course AI feature. Credentials
 stay only in dialog memory until saved and are never saveable Compose state.
-The source context is public-only and explicitly disclosed. Request states expose
+The provider context is public-only and explicitly disclosed. Request states expose
 searching, reading, preparing, stopping and failure; credential rejection and
 quota/busy errors have dedicated messages.
 
@@ -223,6 +286,12 @@ A checklist is initially a draft. Students can edit/remove lines before saving,
 then toggle local completion. AI has no save tool and creates no tasks implicitly.
 The original announcement reader retains the existing explicit local reminder
 flow. No assistant action submits an application, pays tuition or registers courses.
+
+## Personal records and what-if calculations
+
+See [My UIT data](STUDENT-ASSISTANT.md) for the account and grant lifetime,
+focused refresh endpoints, data minimization and the mathematics of each
+scenario. The private flow is independent of all provider credentials.
 
 ## Validation and remaining gates
 

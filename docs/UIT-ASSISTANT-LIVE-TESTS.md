@@ -9,11 +9,19 @@ synthetic screenshots. Deadline and GPA questions require the tester's own
 authorized records; no personal deadlines, grades, bank details or appointment
 statuses were read or invented when writing this document.
 
-**Status: source research completed; all 30 app acceptance cases NOT RUN.**
-Browsing an official source is not an app retrieval test. This document contains
-test inputs and human verification notes, not successful AI execution results.
-Some cases require capabilities planned in #90 or additional Moodle/grade-weight
-adapters. An honest unsupported response leaves that capability BLOCKED, not PASS.
+**Verification update, 2026-12-27 UTC.** The Kotlin app path found and quoted
+real sources for B01, U01 and U03 without an AI connection. A private read-only
+comparison checked the two reported GPA values and attempt coverage in G01.
+The [dated evaluation](research/ASSISTANT-DISCOVERY-EVALUATION.md) separates
+these observations from full acceptance of each question. The provider test
+stopped at authentication. The 30 end-to-end cases remain open until each has
+been run in the requested configuration.
+
+For public checks, create a workspace and enable online search. Select CTSV
+for B01. Select Portal and public Forum discovery for U01 and U03. For G01,
+open **My UIT data**, choose an account and grant transcript access. Look at
+the saved time and try a focused refresh if necessary. For D04, enable both
+the class timetable and Moodle deadlines.
 
 The guide and reference criteria are English. The owner-requested Vietnamese
 prompt table below supplies copyable localized test inputs for the same 30 cases,

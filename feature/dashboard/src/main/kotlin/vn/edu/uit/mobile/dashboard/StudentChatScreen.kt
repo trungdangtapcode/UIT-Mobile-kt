@@ -45,7 +45,7 @@ fun StudentChatScreen(vm: StudentChatViewModel, onBack: () -> Unit, onAccounts: 
         }
     }
     BackHandler { back() }
-    StudentChatContent(state, back, onAccounts, vm::grant, vm::settings, vm::ask, vm::refresh, vm::revoke, vm::clear, vm::stop, vm::selectTerm)
+    StudentChatContent(state, back, onAccounts, vm::grant, vm::settings, vm::ask, vm::refresh, vm::revoke, vm::clear, vm::stop, vm::selectTerm, vm::editScenario)
 }
 
 @Composable
@@ -60,10 +60,12 @@ fun StudentChatContent(
     onRevoke: () -> Unit,
     onClear: () -> Unit,
     onStop: () -> Unit,
-    onTerm: (Long, String) -> Unit = { _, _ -> }
+    onTerm: (Long, String) -> Unit = { _, _ -> },
+    onScenario: (Long, GradeDraft) -> Unit = { _, _ -> }
 ) {
     val grant = state.grant
     val editing = state.settings || grant == null
+    var question by remember(grant?.revision) { mutableStateOf("") }
     val handler = LocalUriHandler.current
     Column(Modifier.fillMaxSize().testTag("student-context")) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -73,7 +75,10 @@ fun StudentChatContent(
                 Text(grant?.let { identityLabel(it.owner, state.students) } ?: stringResource(R.string.student_private), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (!editing) {
-                IconButton(onClear, enabled = state.turns.isNotEmpty() || state.busy) { Icon(Icons.Outlined.DeleteOutline, stringResource(R.string.student_clear)) }
+                IconButton({
+                    question = ""
+                    onClear()
+                }, enabled = state.turns.isNotEmpty() || state.busy || question.isNotEmpty()) { Icon(Icons.Outlined.DeleteOutline, stringResource(R.string.student_clear)) }
                 IconButton({ onSettings(true) }, Modifier.testTag("student-permissions")) { Icon(Icons.Outlined.Tune, stringResource(R.string.student_settings)) }
             }
         }
@@ -106,7 +111,6 @@ fun StudentChatContent(
         }
         key(grant.revision) {
             val list = rememberLazyListState()
-            var question by remember { mutableStateOf("") }
             val latest = state.turns.lastOrNull()
             val motion = rememberPaneMotion(latest?.id, vertical = true) { _, _ -> 1 }
             LaunchedEffect(latest?.id) { if (latest != null) list.animateScrollToItem(state.turns.lastIndex) }
@@ -144,7 +148,7 @@ fun StudentChatContent(
                             UitEmblem(Modifier.size(24.dp))
                             Text(stringResource(R.string.student_private), style = MaterialTheme.typography.labelMedium)
                         }
-                        StudentAnswer(turn, state.asOf, onAccounts, { onRefresh(turn) }, state.busy) { name -> onTerm(turn.id, name) }
+                        StudentAnswer(turn, state.asOf, onAccounts, { onRefresh(turn) }, state.busy, { onTerm(turn.id, it) }, { onScenario(turn.id, it) })
                         if (turn == latest && turn.request.kind == StudentQuestionKind.GPA) {
                             val prompt = stringResource(R.string.student_prompt_plan)
                             OutlinedButton({ onAsk(prompt) }, enabled = !state.busy, shape = TechnicalShapes.Control) { Text(prompt) }
@@ -198,7 +202,7 @@ private fun ColumnScope.PermissionEditor(
     val grant = state.grant
     var selected by remember(state.students, grant?.revision) { mutableStateOf(grant?.owner ?: state.students.singleOrNull()) }
     var enabled by remember(selected, grant?.revision) { mutableStateOf(grant?.enabled?.takeIf { grant.owner == selected }.orEmpty()) }
-    val required = state.pending?.let { StudentQuestions.parse(it, state.turns.lastOrNull()?.request).sections }.orEmpty()
+    val required = state.pending?.let { StudentQuestions.parse(it, state.turns.lastOrNull()?.context).sections }.orEmpty()
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.student_disclosure), style = MaterialTheme.typography.bodyMedium)
         if (state.students.isEmpty()) {
@@ -294,7 +298,7 @@ internal fun StatusLine(origin: StudentProvenance, now: Long) {
 }
 
 @Composable
-private fun StudentAnswer(turn: StudentTurn, asOf: Long, onAccounts: () -> Unit, onRefresh: () -> Unit, busy: Boolean, onTerm: (String) -> Unit) {
+private fun StudentAnswer(turn: StudentTurn, asOf: Long, onAccounts: () -> Unit, onRefresh: () -> Unit, busy: Boolean, onTerm: (String) -> Unit, onScenario: (GradeDraft) -> Unit) {
     when (turn.request.kind) {
         StudentQuestionKind.HELP -> Text(stringResource(R.string.student_unknown))
         StudentQuestionKind.PRIORITIES -> Text(stringResource(R.string.student_priority))
@@ -306,7 +310,7 @@ private fun StudentAnswer(turn: StudentTurn, asOf: Long, onAccounts: () -> Unit,
                 if (record.transcript.semesters.isEmpty() && StudentGrades.reported(record).isEmpty()) {
                     EmptyRecord(record)
                 } else {
-                    StudentGradeAnswer(record, turn.request, turn.at, asOf, onTerm)
+                    StudentGradeAnswer(record, turn, asOf, onTerm, onScenario)
                 }
             }
             is StudentRecord.Deadlines -> {

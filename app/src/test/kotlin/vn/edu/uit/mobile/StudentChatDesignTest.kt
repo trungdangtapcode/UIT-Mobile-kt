@@ -36,6 +36,9 @@ class StudentChatDesignTest {
     private val at = dateAt(LocalDate(2026, 12, 21), LocalTime(14, 0))
     private val owner = StudentIdentity("test", "Test Student", StudentSection.entries.toSet(), "rev")
     private var multipleTerms = false
+    private var extraPendingCourse = false
+    private var summaryOnly = false
+    private var version = "fixture"
     private var privateReads = 0
     private var publicSends = 0
     private var callsToAccounts = 0
@@ -44,16 +47,18 @@ class StudentChatDesignTest {
         override suspend fun read(grant: StudentGrant, section: StudentSection, window: StudentWindow, refresh: Boolean): StudentRecord {
             check(owner == grant.owner && section in grant.enabled)
             privateReads++
-            val origin = StudentProvenance(section, "/api/sinh-vien/bang-diem", "bySemester", at - 120, "fixture")
+            val origin = StudentProvenance(section, "/api/sinh-vien/bang-diem", "bySemester", at - 120, version)
             return when (section) {
                 StudentSection.GRADES -> {
-                    val courses = listOf(
+                    val courses = mutableListOf(
                         CourseGradeRow("TEST1", "Course one", 3, 8.0, 8.0, null, 8.0, 8.0, "normal"),
                         CourseGradeRow("TEST2", "Course two", 4, 9.0, 8.0, null, null, null, "normal", weights = GradeWeights(20, 30, 0, 50))
                     )
-                    val semester = SemesterGradeSummary("HK1 · 2026-2027", 8.0, 7, 3, courses, "2026-2027", "semester_1")
+                    if (extraPendingCourse) courses += CourseGradeRow("TEST3", "Course three", 2, null, null, null, null, null, "normal")
+                    val semester = SemesterGradeSummary("HK1 · 2026-2027", 8.0, courses.sumOf { it.credits }, 3, courses, "2026-2027", "semester_1")
                     val terms = if (multipleTerms) listOf(semester, semester.copy(semesterName = "HK2 · 2026-2027", termKey = "semester_2")) else listOf(semester)
-                    StudentRecord.Grades(origin, AcademicTranscript(terms, 8.25, 3, overallGpa = 8.1))
+                    val transcript = AcademicTranscript(terms, 8.25, 3, overallGpa = 8.1, semesterRowsMissing = summaryOnly, retainedRowsAt = if (summaryOnly) at - 86400 else null)
+                    StudentRecord.Grades(origin.copy(partial = summaryOnly), transcript)
                 }
                 StudentSection.DEADLINES -> StudentRecord.Deadlines(
                     origin.copy(lastSuccessAt = at - 90000, failure = ServiceFailureKind.SIGN_IN, partial = true),
@@ -112,6 +117,21 @@ class StudentChatDesignTest {
         compose.onNodeWithTag("student-question").performTextInput(text)
         compose.onNodeWithTag("student-send").performClick()
         compose.waitForIdle()
+    }
+
+    @Test fun aPersonalScoreTakesThePrivateRouteEvenWhenTheQuestionMentionsPolicy() {
+        val workspace = AssistantWorkspace("test", "Public", AssistantScope(online = true), at)
+        val state = AssistantUiState(AssistantLibrary(listOf(workspace)), workspace.id, StudyConnection(configured = true, model = "fixture"))
+        var privateQuestion: String? = null
+        compose.setContent {
+            UitTheme { AssistantContent(state, onAsk = { publicSends++ }, onSearchOnly = { publicSends++ }, onPersonal = { privateQuestion = it }) }
+        }
+        val question = "GPA mình 8.2 có đủ điều kiện nhận học bổng không?"
+        compose.onNodeWithTag("assistant-question").performTextInput(question)
+        compose.onNodeWithTag("assistant-excerpts").assertDoesNotExist()
+        compose.onNodeWithTag("assistant-send").performClick()
+        assertEquals(0, publicSends)
+        assertEquals(question, privateQuestion)
     }
 
     @Test fun normalComposerRoutesGpaLocallyWithNoProviderAndShowsItsFieldAndCalculation() {
@@ -179,6 +199,42 @@ class StudentChatDesignTest {
         compose.waitForIdle()
         assertEquals(2, privateReads)
         assertEquals(0, publicSends)
+    }
+
+    @Test fun theNextQuestionUsesTheEditedGpaTargetAndResetsItWhenTheSnapshotChanges() {
+        extraPendingCourse = true
+        start(personal = true)
+        allow(StudentSection.GRADES)
+        ask("GPA kỳ này > 9")
+        compose.onNodeWithText("9.52", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("GPA mục tiêu").performScrollTo().performTextReplacement("8")
+        compose.onNodeWithText("8.02", substring = true).performScrollTo().assertIsDisplayed()
+        ask("Nếu môn nhiều tín chỉ nhất chỉ được 8 điểm?")
+        val followUp = vm.state.value.turns.last()
+        assertEquals("8", followUp.request.target?.toPlainString())
+        assertTrue(followUp.request.strict)
+        compose.onNodeWithText("8.05", substring = true).performScrollTo().assertIsDisplayed()
+        capture("edited-goal-390")
+        version = "refreshed"
+        ask("Nếu môn nhiều tín chỉ nhất chỉ được 7 điểm?")
+        assertNull(vm.state.value.turns.last().request.target)
+        assertFalse(vm.state.value.turns.last().request.strict)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-mdpi")
+    fun summaryOnlyShowsTheRetainedDateAndClearingAlsoRemovesAnUnsentQuestion() {
+        summaryOnly = true
+        start(personal = true, scale = 1.3f)
+        allow(StudentSection.GRADES)
+        ask("What is my GPA?")
+        compose.onNodeWithText("Semester details were saved", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("2026-12-20", substring = true).assertExists()
+        capture("retained-rows-360-large")
+        compose.onNodeWithTag("student-question").performTextInput("Private draft")
+        compose.onNodeWithContentDescription("Clear private chat").performClick()
+        compose.onNodeWithText("Private draft").assertDoesNotExist()
+        assertTrue(vm.state.value.turns.isEmpty())
     }
 
     @Test fun ambiguousTermRequiresAChoiceAndTheNextScenarioUsesThatTerm() {

@@ -2,6 +2,7 @@ package vn.edu.uit.mobile.dashboard
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import java.math.BigDecimal
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import vn.edu.uit.mobile.common.SessionExpiredException
@@ -9,13 +10,43 @@ import vn.edu.uit.mobile.domain.*
 import vn.edu.uit.mobile.model.StudentSection
 
 enum class StudentChatProblem { CHANGED, UNAVAILABLE, CANCELLED, SENSITIVE, READ_ONLY, HEALTH }
+internal fun String.asScore(): BigDecimal? = replace(',', '.').toBigDecimalOrNull()?.takeIf {
+    it.scale() in 0..2 && it >= BigDecimal.ZERO && it <= BigDecimal.TEN
+}
+
+/** Raw text stays in this conversation, including in-progress edits such as a decimal comma. */
+data class GradeDraft(val target: String, val strict: Boolean, val estimates: Map<String, String>? = null)
+
 data class StudentTurn(
     val id: Long,
     val question: String,
     val request: StudentQuestion,
     val at: Long,
-    val records: List<StudentRecord>
-)
+    val records: List<StudentRecord>,
+    val draft: GradeDraft? = null
+) {
+    val context: StudentQuestion get() = draft?.let { request.copy(target = it.target.asScore(), strict = it.strict) } ?: request
+
+    private fun scenarioIdentity(): Pair<String, String>? {
+        val grades = records.filterIsInstance<StudentRecord.Grades>().singleOrNull() ?: return null
+        val term = StudentGrades.selectTerm(grades.transcript.semesters, request, at) ?: return null
+        return grades.origin.version to term.semesterName
+    }
+
+    fun follow(previous: StudentTurn?, refresh: Boolean): StudentTurn {
+        if (previous == null || StudentSection.GRADES !in request.sections || StudentSection.GRADES !in previous.request.sections) return this
+        val identity = scenarioIdentity()
+        if (identity == null || identity != previous.scenarioIdentity()) {
+            // Only explicit values from this question survive a change of term or snapshot.
+            val explicit = StudentQuestions.parse(question)
+            return copy(request = request.copy(target = explicit.target, strict = explicit.strict, assumedScore = explicit.assumedScore))
+        }
+        val prior = previous.draft ?: return this
+        if (refresh) return copy(draft = prior)
+        if (request.kind in setOf(StudentQuestionKind.MAXIMUM, StudentQuestionKind.FIX_HEAVIEST)) return this
+        return copy(draft = GradeDraft(request.target?.toPlainString().orEmpty(), request.strict, prior.estimates))
+    }
+}
 
 data class StudentChatState(
     val students: List<StudentIdentity> = emptyList(),
@@ -72,7 +103,7 @@ class StudentChatViewModel(
         val grant = StudentGrant(owner, sections.toSet(), generation)
         val retain = sameOwner && old.grant?.enabled == grant.enabled
         mutable.value = StudentChatState(old.students, grant, turns = if (retain) old.turns else emptyList(), asOf = now())
-        pending?.let { load(it, StudentQuestions.parse(it, old.turns.lastOrNull()?.request), false) }
+        pending?.let { ask(it) }
     }
 
     fun revoke() {
@@ -100,7 +131,7 @@ class StudentChatViewModel(
 
     fun ask(question: String) {
         if (question.isBlank() || question.length > 1200 || state.value.busy) return
-        val request = StudentQuestions.parse(question, state.value.turns.lastOrNull()?.request)
+        val request = StudentQuestions.parse(question, state.value.turns.lastOrNull()?.context)
         val advice = when (request.kind) {
             StudentQuestionKind.SENSITIVE_INPUT -> StudentChatProblem.SENSITIVE
             StudentQuestionKind.READ_ONLY -> StudentChatProblem.READ_ONLY
@@ -114,20 +145,39 @@ class StudentChatViewModel(
         load(question.trim(), request, false)
     }
 
+    fun editScenario(id: Long, draft: GradeDraft) {
+        mutable.update { state ->
+            if (state.busy || state.grant?.enabled?.contains(StudentSection.GRADES) != true) return@update state
+            state.copy(
+                turns = state.turns.map {
+                    if (it.id == id && StudentSection.GRADES in it.request.sections) it.copy(draft = draft) else it
+                }
+            )
+        }
+    }
+
     fun selectTerm(id: Long, name: String) {
         mutable.update { state ->
             val turn = state.turns.singleOrNull { it.id == id } ?: return@update state
             val report = turn.records.filterIsInstance<StudentRecord.Grades>().singleOrNull() ?: return@update state
             if (report.transcript.semesters.count { it.semesterName == name } != 1) return@update state
-            state.copy(turns = state.turns.map { if (it.id == id) it.copy(request = it.request.copy(selectedTerm = name)) else it })
+            val current = StudentGrades.selectTerm(report.transcript.semesters, turn.request, turn.at)
+            if (current?.semesterName == name && turn.request.selectedTerm == name) return@update state
+            val selection = if (current == null || current.semesterName == name) {
+                turn.copy(request = turn.request.copy(selectedTerm = name))
+            } else {
+                val explicit = StudentQuestions.parse(turn.question)
+                turn.copy(request = turn.request.copy(selectedTerm = name, target = explicit.target, strict = explicit.strict, assumedScore = explicit.assumedScore), draft = null)
+            }
+            state.copy(turns = state.turns.map { if (it.id == id) selection else it })
         }
     }
 
     fun refresh(turn: StudentTurn) {
-        if (!state.value.busy && turn in state.value.turns) load(turn.question, turn.request, true)
+        if (!state.value.busy && turn in state.value.turns) load(turn.question, turn.request, true, turn)
     }
 
-    private fun load(question: String, request: StudentQuestion, refresh: Boolean) {
+    private fun load(question: String, request: StudentQuestion, refresh: Boolean, previous: StudentTurn? = state.value.turns.lastOrNull()) {
         val grant = state.value.grant
         if (grant == null || !grant.enabled.containsAll(request.sections)) {
             mutable.update { it.copy(settings = true, pending = question, problem = null) }
@@ -150,7 +200,7 @@ class StudentChatViewModel(
                 ensureActive()
                 if (serial != generation || grant != state.value.grant) return@launch
                 if (grant.owner !in owners) throw SessionExpiredException()
-                val result = StudentTurn(serial, question, request, at, records)
+                val result = StudentTurn(serial, question, request, at, records).follow(previous, refresh)
                 mutable.update { it.copy(turns = (it.turns + result).takeLast(AssistantRules.TURNS), pending = null, problem = null, asOf = now()) }
             } catch (e: CancellationException) {
                 throw e

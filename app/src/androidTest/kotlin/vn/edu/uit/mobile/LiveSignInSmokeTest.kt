@@ -60,14 +60,14 @@ class LiveSignInSmokeTest {
                 assertTrue("WebView did not respond", latch.await(10, TimeUnit.SECONDS))
                 return result
             }
-            fun awaitScript(script: String) {
+            fun awaitPage(condition: String, expected: String) {
                 val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
                 while (System.nanoTime() < deadline) {
                     assertTrue("Sign-in failed: ${errors.joinToString()}", errors.isEmpty())
-                    if (evaluate(script) == "true") return
+                    if (evaluate("document.readyState === 'complete' && ($condition)") == "true") return
                     Thread.sleep(300)
                 }
-                fail("The expected public sign-in page did not render")
+                fail("Timed out waiting for $expected")
             }
             fun screenshot(name: String) {
                 val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -92,10 +92,16 @@ class LiveSignInSmokeTest {
                 File(folder, "$name.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
                 bitmap.recycle()
             }
-            awaitScript("document.readyState === 'complete' && Boolean(document.querySelector('a[href*=\"/auth/oauth2/login.php\"]'))")
-            screenshot("moodle-login")
-            evaluate("document.querySelector('a[href*=\"/auth/oauth2/login.php\"]').click(); true")
-            awaitScript("document.readyState === 'complete' && location.hostname === 'sso.uit.edu.vn' && Boolean(document.querySelector('#username') && document.querySelector('#password'))")
+            // Courses may redirect directly to UIT SSO or offer its OAuth link first.
+            val oauthLink = """document.querySelector('a[href*="/auth/oauth2/login.php"]')"""
+            val coursesPage = "location.origin === 'https://courses.uit.edu.vn' && Boolean($oauthLink)"
+            val ssoForm = "location.origin === 'https://sso.uit.edu.vn' && Boolean(document.querySelector('#username') && document.querySelector('#password'))"
+            awaitPage("($coursesPage) || ($ssoForm)", "the Courses OAuth link or the UIT SSO form")
+            if (evaluate(coursesPage) == "true") {
+                screenshot("moodle-login")
+                evaluate("if ($coursesPage) { $oauthLink.click() }")
+            }
+            awaitPage(ssoForm, "the UIT SSO username and password fields")
             screenshot("sso-login")
             InstrumentationRegistry.getInstrumentation().runOnMainSync {
                 val root = browser.rootView

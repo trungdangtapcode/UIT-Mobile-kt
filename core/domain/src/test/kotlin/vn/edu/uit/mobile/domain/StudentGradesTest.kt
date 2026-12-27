@@ -14,6 +14,40 @@ class StudentGradesTest {
         AcademicTranscript(terms.mapIndexed { index, rows -> SemesterGradeSummary("term $index", 8.5, 99, 98, rows) }, 8.25, 87, overallGpa = 8.0)
     )
 
+    @Test fun recognizeDisclosedScoresWithoutTreatingEveryScholarshipDateAsAGrade() {
+        val personal = listOf(
+            "ĐTB của em là 8,25. Có đủ điều kiện học bổng không?",
+            "ĐTBTL8.1 đủ nhận học bổng không?",
+            "Em được 8,25 điểm có đủ điều kiện học bổng không?",
+            "Em được 8điểm có đủ điều kiện không?",
+            "Mình có điểm tổng kết 8.2, xét học bổng được không?",
+            "GPA 8.275 có đủ để xin học bổng không?",
+            "Tôi đạt 8.25/10, có xin học bổng được không?",
+            "My term average is 8.20. Can I get a scholarship?",
+            "I got 8. Can I apply for a scholarship?",
+            "Em đạt 8 có xin được học bổng không?",
+            "I scored 8.25. Can I apply for a scholarship?"
+        )
+        personal.forEach {
+            assertTrue(StudentQuestions.sensitive(it), it)
+            assertTrue(StudentQuestions.routedPrivately(it), it)
+        }
+        assertNull(StudentQuestions.parse("GPA > 8.275").target)
+        listOf(
+            "Quy định xét học bổng theo GPA HK2 năm học 2026–2027?",
+            "Điểm chuẩn xét học bổng là bao nhiêu?",
+            "Học bổng nào cộng 5 điểm rèn luyện?",
+            "Tôi có thể xem danh sách học bổng ở địa điểm nào trong 2 ngày tới?",
+            "Tôi có thể nhận học bổng ngày 5/10 không?",
+            "Em được 1 suất học bổng thì có thể đăng ký thêm không?",
+            "I got 2 scholarships. What is the policy?",
+            "GPA policy for semester 2 scholarships?"
+        ).forEach {
+            assertFalse(StudentQuestions.sensitive(it), it)
+            assertFalse(StudentQuestions.routedPrivately(it), it)
+        }
+    }
+
     @Test fun separateReportedMetricsSurviveMissingRows() {
         val data = grades()
         val values = StudentGrades.reported(data)

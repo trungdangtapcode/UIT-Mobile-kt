@@ -166,7 +166,19 @@ class AssistantDiscoveryTest {
             error("Model should not be requested")
         }, guest)
         val workspace = repo.create("Public", scope)
-        for (prompt in listOf("My GPA", "My deadlines this week", "My student ID is 00000000", "Pay my tuition for me", "GPA mình 8.2 có đủ điều kiện nhận học bổng không?", "GPA 8,2 co du dieu kien hoc bong khong?", "I have a GPA of 8.2. Scholarship eligibility?")) {
+        val privatePrompts = listOf(
+            "My GPA",
+            "My deadlines this week",
+            "My student ID is 00000000",
+            "Pay my tuition for me",
+            "GPA mình 8.2 có đủ điều kiện nhận học bổng không?",
+            "GPA 8,2 co du dieu kien hoc bong khong?",
+            "I have a GPA of 8.2. Scholarship eligibility?",
+            "ĐTB của em là 8,25. Có đủ điều kiện học bổng không?",
+            "GPA 8.275 có đủ để xin học bổng không?",
+            "I scored 8.25. Can I apply for a scholarship?"
+        )
+        for (prompt in privatePrompts) {
             assertTrue(runCatching { repo.ask(workspace, prompt, "English") }.isFailure)
             assertTrue(runCatching { repo.search(workspace, prompt, "English") }.isFailure)
         }

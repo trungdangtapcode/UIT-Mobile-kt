@@ -48,7 +48,10 @@ data class Discussion(
     val created: Long,
     val bodyHtml: String = "",
     val files: List<CourseFile> = emptyList(),
-    val postId: Long = 0
+    val postId: Long = 0,
+    val courseId: Long? = null,
+    val accountId: String? = null,
+    val stale: Boolean = false
 )
 data class GradeItem(val id: String, val name: String, val grade: String, val range: String = "", val percentage: String = "", val feedback: String = "")
 data class Participant(val id: Long, val name: String, val roles: String = "", val groups: String = "", val lastAccess: String = "")
@@ -66,8 +69,10 @@ data class CalendarEvent(
     val assignmentId: Long? = null,
     val submitted: Boolean? = null,
     val eventType: String? = null,
-    val actionUrl: String? = null
+    val actionUrl: String? = null,
+    val stale: Boolean = false
 )
+data class CalendarMonthSync(val accountId: String, val year: Int, val month: Int, val lastSuccessAt: Long, val failed: Boolean)
 data class Message(val id: Long, val text: String, val author: String = "", val created: Long = 0, val read: Boolean = false)
 data class Conversation(val id: Long, val name: String, val unread: Int = 0)
 data class DaaTimetableSlot(
@@ -172,5 +177,6 @@ data class PortalSnapshot(
     val courseNews: List<Discussion> = emptyList(),
     val studentServices: StudentServicesSnapshot? = null,
     val portalLinked: Boolean = false,
-    val daaSearchSources: List<DaaSearchSource> = emptyList()
+    val daaSearchSources: List<DaaSearchSource> = emptyList(),
+    val calendarMonths: List<CalendarMonthSync> = emptyList()
 )

@@ -28,4 +28,5 @@
     <string name="dash_library">Library</string>
     <string name="dash_refresh">Refresh workspace</string>
     <string name="dash_moodle" translatable="false">Moodle</string>
+    <string name="dash_cached_news">%1$s · Saved copy, refresh failed</string>
 </resources>

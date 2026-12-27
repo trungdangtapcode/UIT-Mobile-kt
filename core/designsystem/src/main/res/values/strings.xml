@@ -50,4 +50,6 @@
         <item>Sa</item>
         <item>Su</item>
     </string-array>
+    <string name="calendar_partial">Calendar update failed for %1$s. Deadlines may have changed.</string>
+    <string name="calendar_stale">Saved deadline · Check for updates</string>
 </resources>

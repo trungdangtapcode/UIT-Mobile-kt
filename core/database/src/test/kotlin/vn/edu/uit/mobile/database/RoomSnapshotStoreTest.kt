@@ -74,6 +74,33 @@ class RoomSnapshotStoreTest {
         assertEquals("IT001", old.courses.single().shortname)
     }
 
+    @Test fun cachedMonthAndNewsStatusSurviveReopenAndOlderJsonDefaultsAreSafe() = runTest {
+        val snapshot = PortalSnapshot(
+            events = listOf(CalendarEvent("m:1", 1, "m", 4, "Deadline", 120, stale = true)),
+            calendarMonths = listOf(CalendarMonthSync("m", 2027, 1, 55, true)),
+            courseNews = listOf(Discussion(3, 5, "Note", "Lecturer", 20, courseId = 4, accountId = "m", stale = true))
+        )
+        store.write("m", snapshot)
+        assertEquals(snapshot, RoomSnapshotStore(db).read("m"))
+        val entity = requireNotNull(db.dao().snapshot("m"))
+        val legacy = com.google.gson.JsonParser.parseString(entity.payload).asJsonObject.apply {
+            remove("calendarMonths")
+            getAsJsonArray("events")[0].asJsonObject.remove("stale")
+            getAsJsonArray("courseNews")[0].asJsonObject.apply {
+                remove("courseId")
+                remove("accountId")
+                remove("stale")
+            }
+        }
+        db.dao().save(entity.copy(payload = legacy.toString()))
+        val restored = store.read("m")
+        assertTrue(restored.calendarMonths.isEmpty())
+        assertFalse(restored.events.single().stale)
+        assertFalse(restored.courseNews.single().stale)
+        assertNull(restored.courseNews.single().courseId)
+        assertNull(restored.courseNews.single().accountId)
+    }
+
     @Test fun reminderCheckpointUpsertsSurvivesAdapterRecreationAndIsRemovedWithItsAccount() = runTest {
         val one = vn.edu.uit.mobile.domain.assignmentReminderKey("one")
         val two = vn.edu.uit.mobile.domain.assignmentReminderKey("two")

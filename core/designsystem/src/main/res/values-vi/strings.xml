@@ -48,4 +48,6 @@
         <item>T7</item>
         <item>CN</item>
     </string-array>
+    <string name="calendar_partial">Chưa cập nhật được lịch %1$s. Hạn nộp có thể đã thay đổi.</string>
+    <string name="calendar_stale">Bản lưu · Cần kiểm tra lại</string>
 </resources>

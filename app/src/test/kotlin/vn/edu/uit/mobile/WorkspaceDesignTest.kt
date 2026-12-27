@@ -57,6 +57,20 @@ class WorkspaceDesignTest {
         compose.onNodeWithText("Machine Learning").assertIsDisplayed()
     }
 
+    @Test fun calendarFailureKeepsTheCachedAgendaAndRetriesTheDisplayedMonth() {
+        val date = LocalDate(2026, 10, 26)
+        val gap = CalendarMonthSync("fixture", 2026, 10, 1234, true)
+        val snapshot = data.snapshot.copy(calendarMonths = listOf(gap, gap.copy(month = 11)))
+        var retried = emptyList<CalendarMonthSync>()
+        compose.setContent {
+            Frame(1) { ScheduleContent(ScheduleState(snapshot, date), onRetryCalendar = { retried = it }) }
+        }
+        compose.onNodeWithText("Calendar update failed for 10/2026.", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Retry").performClick()
+        assertEquals(listOf(gap), retried)
+        compose.onNodeWithText("Advanced Database Systems").performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun documentsOfferImagePreviewAndDisableDocumentsWithoutAnUpload() {
         var opened: String? = null
         compose.setContent { Frame(4) { StudentProfileContent(StudentProfilePreviewData.state, onOpenScan = { opened = it }) } }

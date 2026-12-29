@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.data?.scheme == "uitmobile-chatgpt") return
-        setIntent(intent)
+        // A warm navigation event must not replace the intent that launched this activity.
         receiveRoute(intent)
     }
 
@@ -97,7 +97,7 @@ class MainActivity : ComponentActivity() {
                     onWidgetRouteConsumed = {
                         showWidgets = false
                         widgetRoute = null
-                        setIntent(Intent(Intent.ACTION_MAIN, null, this, MainActivity::class.java))
+                        if (intent.action == Intent.ACTION_VIEW) setIntent(Intent.makeMainActivity(componentName))
                     }
                 ) { openProfile ->
                     AccountsScreen(

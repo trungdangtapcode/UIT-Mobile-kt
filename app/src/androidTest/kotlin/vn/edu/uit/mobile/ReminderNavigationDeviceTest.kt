@@ -2,6 +2,7 @@ package vn.edu.uit.mobile
 
 import android.accessibilityservice.AccessibilityService
 import android.app.NotificationManager
+import android.content.Intent
 import android.os.Build
 import android.util.Log
 import androidx.compose.ui.test.*
@@ -63,6 +64,7 @@ class ReminderNavigationDeviceTest {
     }
 
     @Test fun systemNotificationOpensDeadlineListOverAssistant() {
+        val launcher = Intent(compose.activity.intent)
         val context = compose.activity.applicationContext
         val notifier = AssignmentReminderNotifier(context)
         Assume.assumeTrue("The test device must allow app notifications", notifier.available())
@@ -88,6 +90,7 @@ class ReminderNavigationDeviceTest {
             compose.onNodeWithText("Deadlines & inbox").assertIsDisplayed()
             compose.onNodeWithText("Upcoming (", substring = true).assertIsSelected()
             compose.onNodeWithTag("assistant-screen").assertDoesNotExist()
+            compose.activityRule.scenario.onActivity { Assert.assertTrue(launcher.filterEquals(it.intent)) }
             if (throughShade) compose.waitUntil(30_000) { reminder() == null }
         } finally {
             notifier.cancel(account.id)

@@ -182,7 +182,11 @@ class LocalAnnouncementRepository(
             require(state.value.sources.getValue(source).enabled && page in 0..2)
             generation
         }
-        val result = if (source == AnnouncementSource.CTSV && terms.isNotEmpty()) remote.searchCtsv(terms, page) else remote.list(source, page)
+        val result = when {
+            source == AnnouncementSource.PORTAL && terms.isNotEmpty() -> remote.searchPortal(terms.first(), page)
+            source == AnnouncementSource.CTSV && terms.isNotEmpty() -> remote.searchCtsv(terms, page)
+            else -> remote.list(source, page)
+        }
         mutex.withLock { check(generation == token && state.value.sources.getValue(source).enabled) }
         result
     }

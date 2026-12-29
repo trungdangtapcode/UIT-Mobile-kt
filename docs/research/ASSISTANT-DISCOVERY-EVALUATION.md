@@ -182,3 +182,81 @@ Run the focused permanent regressions locally with JDK 21 and the Android SDK.
   :app:testDebugUnitTest --tests '*StudentChat*Test' \
   --tests '*AssistantDesignTest' --tests '*WidgetNavigationTest'
 ```
+
+## Focused acceptance follow-up (2026-12-29 UTC)
+
+The Linux JVM used the production Portal transport and account-scoped reader
+for an owner-authorized read of the selected student's transcript. The
+reported cumulative and overall metrics, semester count and course-attempt
+count matched a separate authenticated Portal response. An offline re-read
+preserved the result and provenance. The same grades-only grant denied the
+timetable category. There were no university writes or provider calls in
+this check. No personal values, prompt history or session material are
+retained in this report.
+
+The anonymous public-source run passed U01, U03 and B01 with two valid cited
+sources each and no stale sources. An unaccented R05 gift question asking
+whether a student card was needed initially missed the card requirement.
+Recognizing explicit Vietnamese card names and the abbreviation `thẻ SV`
+now selects its supporting paragraph along with the location. The unaccented
+gift and scholarship-bank questions both passed the follow-up live search
+with two cited sources each. The selector regression covers Vietnamese,
+unaccented Vietnamese and English with synthetic paragraphs.
+
+A sequential no-model run on the public CTSV notices also exercised B01,
+B04 and B07 in one workspace. B01 matched the bank-change notice. Initially
+B04 and B07 cited the applicable Decree 179 clarification but missed the
+specific passages on other branches and the account-number format. The
+selector now uses the latest question for these details. The three cases
+passed with verified citations after the change. This is evidence of
+substantive excerpt retrieval and citation integrity. It does not test a
+provider's interpretation, dates for an individual payment or personal
+eligibility. The public Portal health notice also explicitly links to the
+same official appointment route that the app offers when a personal read
+is unavailable. No authenticated appointment access is claimed.
+
+The same public conversation subsequently passed B05, B06 and B08 at
+the excerpt level. B05 surfaced the exact account-update cutoff and B08
+surfaced the instruction that enrolling in fee benefits is separate.
+B06 originally surfaced the account-update cutoff in response to a
+payment-date question. It now quotes the notice's statement that the
+payment timing was unknown and omits the unrelated cutoff. A synthetic
+regression also checks that a source with an explicitly announced
+payment date can still supply a quote and that a cutoff-only source
+produces an unknown result for payment timing. These excerpt checks do
+not independently verify a transfer date or present-day eligibility.
+
+U05 and U06 reproduced two public retrieval misses. The production Portal
+adapter now searches the verified public announcement listing with `q`
+using a compiled campus phrase. Filtered pagination stays inside the
+existing search budget. It forwards no question text, identifier or
+session. A title that names a conflicting semester cannot answer an
+explicit semester query, even within the same academic year. For
+registration questions that ask about a cohort, the excerpt selector
+includes dated cohort and adjustment rows from the retrieved source.
+
+The anonymous rerun cited the [Portal scholarship registration notice](https://portal.uit.edu.vn/bai-viet/thong-bao-danh-sach-dang-ky-hoc-bong-kkht-hk1-2026-2027-va-hoc-bong-ngoai-ngan-sach-hk1-2026-2027)
+for U05 and the [second HK1 registration amendment](https://portal.uit.edu.vn/bai-viet/thong-bao-dieu-chinh-thoi-gian-dang-ky-hoc-phan-hoc-ky-1-nam-hoc-2026-2027-lan-2)
+for U06, with two and five citation references respectively. This
+exercises the evidence path. Individual eligibility, applicability to
+a specific student's cohort and generation through a live model remain
+separate acceptance checks.
+
+The follow-up verified B03 and U04 with current public pages. B03 cited
+the instructions for the bank-account field in Portal. U04 initially
+found the health announcement but missed the dated registration window.
+The selector now recognizes questions about whether registration is
+still open and preserves the cutoff from the announcement as a
+verbatim quote. It did not infer current availability or personal
+appointment status.
+
+The configured live model check returned HTTP 401 `expired_secret_key`
+before a usable answer. A valid provider connection is still needed for the
+model-answer gate. These checks also leave the full manual question matrix
+and the physical-phone UIT Assistant walkthrough open.
+
+The focused #104 host checks passed rapid date selection, widget date focus,
+and interrupted Forum return and focus restoration. They ran in Robolectric.
+Physical Android frame timing and TalkBack remain unverified. Follow the
+[phone motion procedure](../design/PHONE-MOTION.md) on a representative
+handset before closing #104.

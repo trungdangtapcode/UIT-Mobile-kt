@@ -17,8 +17,15 @@ import vn.edu.uit.mobile.forum.network.ForumParser
 interface AnnouncementRemote {
     suspend fun list(source: AnnouncementSource, page: Int): AnnouncementPage
     suspend fun searchCtsv(terms: List<CampusTerm>, page: Int): AnnouncementPage = list(AnnouncementSource.CTSV, page)
+    suspend fun searchPortal(term: CampusTerm, page: Int): AnnouncementPage = list(AnnouncementSource.PORTAL, page)
     suspend fun article(item: OfficialAnnouncement): OfficialAnnouncement
     suspend fun image(url: String): ByteArray
+}
+
+private fun portalSearchUrl(term: CampusTerm, page: Int): String {
+    require(term in CampusVocabulary.terms && page in 0..3)
+    val phrase = term.publicPhrase.encodeURLParameter(spaceToPlus = true)
+    return AnnouncementSource.PORTAL.page(0) + "&q=" + phrase + if (page == 0) "" else "&page=${page + 1}"
 }
 
 /** Dedicated anonymous GET client. No SSO transport, cookie jar or JavaScript. */
@@ -45,6 +52,12 @@ class PublicAnnouncementClient(
         val path = terms.joinToString(" ") { it.publicPhrase }.encodeURLPathPart()
         val url = AnnouncementSource.CTSV.origin + "/search/node/" + path + (if (page == 0) "" else "?page=$page")
         return AnnouncementParser.ctsvSearch(page, get(url, 2 * 1024 * 1024).toString(Charsets.UTF_8))
+    }
+    override suspend fun searchPortal(term: CampusTerm, page: Int): AnnouncementPage {
+        require(page in 0..2)
+        val url = portalSearchUrl(term, page)
+        val html = get(url, 2 * 1024 * 1024).toString(Charsets.UTF_8)
+        return AnnouncementParser.list(AnnouncementSource.PORTAL, page, html, term)
     }
     override suspend fun article(item: OfficialAnnouncement): OfficialAnnouncement {
         require(AnnouncementUrls.article(item.url, item.source) == item.url)
@@ -117,7 +130,7 @@ object AnnouncementParser {
         val more = doc.select("a[href]").any { it.attr("href").startsWith("/search/node/") && it.attr("href").endsWith("?page=${page + 1}") }
         return AnnouncementPage(items, more)
     }
-    fun list(source: AnnouncementSource, page: Int, html: String): AnnouncementPage {
+    fun list(source: AnnouncementSource, page: Int, html: String, portalTerm: CampusTerm? = null): AnnouncementPage {
         require(html.length <= 2 * 1024 * 1024)
         val doc = Ksoup.parse(html, source.origin)
         val rows = when (source) {
@@ -144,9 +157,15 @@ object AnnouncementParser {
             }?.text().orEmpty()
             OfficialAnnouncement(url, source, title.take(1000), date(rawDate), excerpt.take(2000), if (source == AnnouncementSource.PORTAL) row.select("span").map { it.text() }.filter { it.isNotBlank() }.take(15) else emptyList())
         }.distinctBy { it.url }.take(60)
+        if (portalTerm != null && items.isEmpty() &&
+            doc.selectFirst("form[action=/bai-viet] input[name=category][value=thong-bao]") != null &&
+            doc.text().contains("0 kết quả cho \"${portalTerm.publicPhrase}\"")
+        ) {
+            return AnnouncementPage(emptyList(), false)
+        }
         // A changed template/login/error page must not erase or silently baseline a feed.
         check(items.isNotEmpty()) { "Public announcement list did not match the verified template" }
-        val next = source.page((page + 1).coerceAtMost(100))
+        val next = if (portalTerm == null) source.page((page + 1).coerceAtMost(100)) else portalSearchUrl(portalTerm, page + 1)
         val more = page < 100 &&
             doc.select("a[href]").any {
                 val href = it.attr("href")

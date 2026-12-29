@@ -77,6 +77,41 @@ class AnnouncementParserTest {
         assertEquals(1, requests)
     }
 
+    @Test fun portalSearchSendsOnlyTheCompiledPhraseAndRecognizesFilteredPagination() = runTest {
+        val term = CampusVocabulary.query("Đăng ký học phần 2026–2027, hồ sơ 00000000").terms.single()
+        val resultPage = """
+            <a href="/bai-viet/amendment"><h3>Schedule amendment</h3><p>11/08/2026</p></a>
+            <a href="/bai-viet?category=thong-bao&amp;q=%C4%91%C4%83ng+k%C3%BD+h%E1%BB%8Dc+ph%E1%BA%A7n&amp;page=2">Next</a>
+        """.trimIndent()
+        val emptyPage = """
+            <form action="/bai-viet"><input name="category" value="thong-bao"></form>
+            <p>0 kết quả cho "đăng ký học phần"</p>
+        """.trimIndent()
+        var requests = 0
+        val client = PublicAnnouncementClient(HttpClient(MockEngine { request ->
+            assertEquals("portal.uit.edu.vn", request.url.host)
+            assertEquals("/bai-viet", request.url.encodedPath)
+            assertEquals("đăng ký học phần", request.url.parameters["q"])
+            assertEquals("thong-bao", request.url.parameters["category"])
+            assertNull(request.headers[HttpHeaders.Cookie])
+            assertNull(request.headers[HttpHeaders.Authorization])
+            val html = if (++requests == 1) {
+                assertNull(request.url.parameters["page"])
+                resultPage
+            } else {
+                assertEquals("2", request.url.parameters["page"])
+                emptyPage
+            }
+            respond(html, headers = headersOf(HttpHeaders.ContentType, "text/html"))
+        }))
+        val first = client.searchPortal(term, 0)
+        assertEquals("Schedule amendment", first.items.single().title)
+        assertTrue(first.more)
+        assertTrue(client.searchPortal(term, 1).items.isEmpty())
+        assertTrue(runCatching { client.searchPortal(CampusTerm("private", emptyList()), 0) }.isFailure)
+        assertEquals(2, requests)
+    }
+
     @Test fun unknownTemplateFailsInsteadOfReplacingGoodCacheWithAnEmptyList() {
         assertThrows(IllegalStateException::class.java) { AnnouncementParser.list(source, 0, "<h1>Sign in</h1>") }
     }

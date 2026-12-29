@@ -1,105 +1,154 @@
 package vn.edu.uit.mobile.schedule
 
-import java.util.UUID
-import kotlinx.coroutines.flow.*
-import kotlinx.datetime.*
-import vn.edu.uit.mobile.common.*
-import vn.edu.uit.mobile.domain.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
+import vn.edu.uit.mobile.domain.FreeTimeBlockStorage
+import vn.edu.uit.mobile.domain.PersonalTimeBlock
 
-data class FreeTimeState(
-    val date: String = today().toString(),
-    val start: String = "08:00",
-    val end: String = "18:00",
-    val minimum: String = "60",
-    val buffer: String = "15",
-    val personal: List<PersonalTimeBlock> = emptyList(),
-    val dirty: Boolean = false,
-    val canSaveOnDevice: Boolean = false,
-    val message: String? = null,
-    val session: Long = 0
+/** The schedule owns the scope. Only an explicit save writes the current draft list. */
+class FreeTimePlanner(
+    private val scope: CoroutineScope,
+    private val storage: FreeTimeBlockStorage? = null,
+    private val io: CoroutineDispatcher = Dispatchers.IO
 ) {
-    fun options(): FreeTimeOptions {
-        val day = parsePlannerDate(date)
-        val from = parsePlannerTime(start)
-        val through = parsePlannerTime(end)
-        val duration = minimum.toIntOrNull()
-        val travel = buffer.toIntOrNull()
-        require(duration != null && travel != null) { "Enter whole minutes for the minimum duration and buffer." }
-        return FreeTimeOptions(day, from, through, duration, travel)
-    }
-}
-
-fun parsePlannerDate(value: String): LocalDate {
-    require(value.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}"))) { "Enter a valid date as YYYY-MM-DD." }
-    return requireNotNull(runCatching { LocalDate.parse(value) }.getOrNull()) { "Enter a valid date as YYYY-MM-DD." }
-}
-
-fun parsePlannerTime(value: String): LocalTime {
-    require(value.matches(Regex("[0-9]{2}:[0-9]{2}"))) { "Enter times as HH:mm, for example 08:00." }
-    return requireNotNull(runCatching { LocalTime.parse(value) }.getOrNull()) { "Enter valid 24-hour times as HH:mm." }
-}
-
-/** Owned by ScheduleViewModel. Draft blocks stay in memory unless saved to device storage. */
-class FreeTimePlanner(private val storage: FreeTimeBlockStorage? = null) {
-    private val state = MutableStateFlow(FreeTimeState(canSaveOnDevice = storage != null))
+    private val state = MutableStateFlow(FreeTimeState())
     val uiState = state.asStateFlow()
+    private val storageLock = Mutex()
     private var owners: Set<String>? = null
-    private var session = 0L
+    var opened = false
+        private set
+
     fun onAccounts(ids: Set<String>) {
-        if (owners != null && owners != ids) {
-            runCatching { storage?.clear(owners.orEmpty()) }
-            val loaded = runCatching { storage?.load(ids).orEmpty() }.getOrDefault(emptyList())
-            state.value = FreeTimeState(date = state.value.date, personal = loaded, dirty = false, canSaveOnDevice = storage != null, message = "Accounts changed. Personal planning drafts were cleared.", session = ++session)
-        }
+        val previous = owners
+        if (previous == ids) return
         owners = ids.toSet()
-    }
-    fun open(date: LocalDate) {
-        val saved = runCatching { storage?.load(owners.orEmpty()).orEmpty() }.getOrDefault(emptyList())
-        state.value = FreeTimeState(date = date.toString(), personal = saved, dirty = false, canSaveOnDevice = storage != null, session = ++session)
-    }
-    fun close() {
-        state.value = FreeTimeState(canSaveOnDevice = storage != null, session = ++session)
-    }
-    fun saveOnDevice() {
-        val store = storage ?: return
-        try {
-            store.save(owners.orEmpty(), state.value.personal)
-            state.value = state.value.copy(dirty = false, message = "Personal blocks saved on this device.")
-        } catch (_: Exception) {
-            state.value = state.value.copy(message = "Personal blocks could not be saved on this device.")
+        if (previous != null || opened) {
+            reset(state.value.date, previous)
         }
     }
-    fun date(value: String) {
-        state.value = state.value.copy(date = value.take(10), message = null)
+
+    fun open(date: LocalDate) {
+        opened = true
+        reset(date.toString())
     }
-    fun start(value: String) {
-        state.value = state.value.copy(start = value.take(5), message = null)
+
+    fun close() {
+        opened = false
+        state.value = FreeTimeState(session = state.value.session + 1)
     }
-    fun end(value: String) {
-        state.value = state.value.copy(end = value.take(5), message = null)
+
+    private fun reset(date: String, previous: Set<String>? = null) {
+        val session = state.value.session + 1
+        val changed = if (previous != null) PlannerMessage.ACCOUNTS_CHANGED else null
+        state.value = FreeTimeState(date = date, session = session, busy = opened && storage != null, message = changed)
+        val store = storage ?: return
+        val ids = owners ?: return // Wait for the first account emission before reading private data.
+        val load = opened
+        scope.launch {
+            storageLock.withLock {
+                val cleared = previous == null || attempt { store.clear(previous) } != null
+                if (!load || session != state.value.session) return@withLock
+                val blocks = attempt { store.loadStrict(ids) }
+                if (session != state.value.session) return@withLock
+                state.value = state.value.copy(
+                    busy = false,
+                    canSaveOnDevice = blocks != null,
+                    personal = blocks.orEmpty(),
+                    message = when {
+                        blocks == null -> PlannerMessage.LOAD_FAILED
+                        !cleared -> PlannerMessage.CLEAR_FAILED
+                        else -> changed
+                    }
+                )
+            }
+        }
     }
-    fun minimum(value: String) {
-        state.value = state.value.copy(minimum = value.take(3), message = null)
+
+    fun saveOnDevice(expectedSession: Long) {
+        val store = storage ?: return
+        val ids = owners ?: return
+        val current = state.value
+        if (!editable(expectedSession) || !current.canSaveOnDevice || !current.dirty) return
+        state.value = current.copy(busy = true, message = null)
+        scope.launch {
+            storageLock.withLock {
+                if (state.value.session != expectedSession) return@withLock
+                val saved = attempt { store.save(ids, current.personal) } != null
+                if (state.value.session != expectedSession) return@withLock
+                state.value = state.value.copy(
+                    busy = false,
+                    dirty = !saved,
+                    message = if (saved) PlannerMessage.SAVED else PlannerMessage.SAVE_FAILED
+                )
+            }
+        }
     }
-    fun buffer(value: String) {
-        state.value = state.value.copy(buffer = value.take(3), message = null)
-    }
-    fun remove(id: String) {
-        state.value = state.value.copy(personal = state.value.personal.filterNot { it.id == id }, dirty = storage != null, message = null)
-    }
-    fun add(title: String, start: String, end: String): String? = addForSession(state.value.session, title, start, end)
-    fun addForSession(expectedSession: Long, title: String, start: String, end: String): String? = try {
-        require(expectedSession == state.value.session) { "The planning session changed. Close this form and try again." }
-        require(state.value.personal.size < 10) { "Remove a personal block before adding another. The limit is ten." }
-        require(title.isNotBlank() && title.length <= 80) { "Enter a title of one to 80 characters." }
-        val day = parsePlannerDate(state.value.date)
-        val from = parsePlannerTime(start)
-        val through = parsePlannerTime(end)
-        require(from < through) { "The personal block must end after its start on the same day." }
-        val block = PersonalTimeBlock(UUID.randomUUID().toString(), title.trim(), dateAt(day, from), dateAt(day, through))
-        state.value = state.value.copy(personal = state.value.personal + block, dirty = storage != null, message = null)
+
+    private suspend fun <T : Any> attempt(action: () -> T): T? = try {
+        withContext(io) { action() }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
         null
-    } catch (e: IllegalArgumentException) {
-        e.message ?: "Check the personal block's title and times."
+    }
+
+    fun date(value: String) {
+        state.value = state.value.copy(date = value.take(10))
+    }
+
+    fun start(value: String) {
+        state.value = state.value.copy(start = value.take(5))
+    }
+
+    fun end(value: String) {
+        state.value = state.value.copy(end = value.take(5))
+    }
+
+    fun minimum(value: String) {
+        state.value = state.value.copy(minimum = value.take(3))
+    }
+
+    fun buffer(value: String) {
+        state.value = state.value.copy(buffer = value.take(3))
+    }
+
+    private fun editable(session: Long): Boolean = opened && state.value.session == session && !state.value.busy
+
+    fun remove(session: Long, id: String) {
+        if (!editable(session)) return
+        changeBlocks(state.value.personal.filterNot { it.id == id })
+    }
+
+    fun submit(session: Long, draft: PersonalBlockDraft): PlannerMessage? {
+        if (!editable(session)) return PlannerMessage.SESSION_CHANGED
+        val blocks = state.value.personal
+        if (draft.id == null && blocks.size >= PersonalTimeBlock.MAX_COUNT) return PlannerMessage.LIMIT
+        if (draft.id != null && blocks.none { it.id == draft.id }) return PlannerMessage.SESSION_CHANGED
+        val block = try {
+            draft.validated()
+        } catch (invalid: PlannerInputError) {
+            return invalid.reason
+        }
+        changeBlocks(if (draft.id == null) blocks + block else blocks.map { if (it.id == draft.id) block else it })
+        return null
+    }
+
+    private fun changeBlocks(blocks: List<PersonalTimeBlock>) {
+        val current = state.value
+        if (blocks == current.personal) return
+        state.value = current.copy(
+            personal = blocks,
+            dirty = current.canSaveOnDevice,
+            message = current.message?.takeIf { it == PlannerMessage.LOAD_FAILED || it == PlannerMessage.CLEAR_FAILED }
+        )
     }
 }

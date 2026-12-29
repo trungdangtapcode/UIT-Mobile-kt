@@ -4,8 +4,18 @@ import kotlinx.datetime.*
 import vn.edu.uit.mobile.common.*
 import vn.edu.uit.mobile.model.*
 
-data class FreeTimeOptions(val date: LocalDate, val start: LocalTime = LocalTime(8, 0), val end: LocalTime = LocalTime(18, 0), val minimumMinutes: Int = 60, val bufferMinutes: Int = 15)
-data class PersonalTimeBlock(val id: String, val title: String, val start: Long, val end: Long)
+data class FreeTimeOptions(val date: LocalDate, val start: LocalTime = LocalTime(8, 0), val end: LocalTime = LocalTime(18, 0), val minimumMinutes: Int = 60, val bufferMinutes: Int = 15) {
+    companion object {
+        val MINIMUM_RANGE = 10..720
+        val BUFFER_RANGE = 0..120
+    }
+}
+data class PersonalTimeBlock(val id: String, val title: String, val start: Long, val end: Long) {
+    companion object {
+        const val MAX_COUNT = 10
+        const val MAX_TITLE_LENGTH = 80
+    }
+}
 interface FreeTimeBlockStorage {
     fun load(accountIds: Set<String>): List<PersonalTimeBlock>
     fun loadStrict(accountIds: Set<String>): List<PersonalTimeBlock> = load(accountIds)
@@ -15,16 +25,18 @@ interface FreeTimeBlockStorage {
 data class FreeTimeSlot(val start: Long, val end: Long) {
     val minutes: Long get() = (end - start) / 60
 }
-data class FreeTimeBusyBlock(val key: String, val title: String, val start: Long, val end: Long, val bufferedStart: Long, val bufferedEnd: Long, val kind: String, val unknownEnd: Boolean = false)
+
+/** Personal commitments have no university schedule kind. */
+data class FreeTimeBusyBlock(val key: String, val title: String, val start: Long, val end: Long, val bufferedStart: Long, val bufferedEnd: Long, val scheduleKind: ScheduleKind?, val unknownEnd: Boolean = false)
 data class FreeTimeResult(val options: FreeTimeOptions, val slots: List<FreeTimeSlot>, val busy: List<FreeTimeBusyBlock>, val deadlines: List<ScheduleEntry>, val canceledCount: Int)
 
 /** Finds candidate intervals in one UIT day; it does not establish actual availability. */
 class FindFreeTimeUseCase {
     operator fun invoke(snapshot: PortalSnapshot, options: FreeTimeOptions, personal: List<PersonalTimeBlock> = emptyList()): FreeTimeResult {
         require(options.date.year in 1..9999 && options.start < options.end && options.start.second == 0 && options.end.second == 0 && options.start.nanosecond == 0 && options.end.nanosecond == 0) { "Choose a same-day window with minute precision and an end after its start." }
-        require(options.minimumMinutes in 10..720) { "Choose a minimum duration of 10 to 720 minutes." }
-        require(options.bufferMinutes in 0..120) { "Choose a travel/break buffer of 0 to 120 minutes." }
-        require(personal.size <= 10 && personal.map { it.id }.distinct().size == personal.size && personal.all { it.id.isNotBlank() && it.title.isNotBlank() && it.title.length <= 80 && it.start < it.end }) { "Keep at most ten personal blocks with a title and valid times." }
+        require(options.minimumMinutes in FreeTimeOptions.MINIMUM_RANGE) { "Choose a minimum duration of 10 to 720 minutes." }
+        require(options.bufferMinutes in FreeTimeOptions.BUFFER_RANGE) { "Choose a travel/break buffer of 0 to 120 minutes." }
+        require(personal.size <= PersonalTimeBlock.MAX_COUNT && personal.map { it.id }.distinct().size == personal.size && personal.all { it.id.isNotBlank() && it.title.isNotBlank() && it.title.length <= PersonalTimeBlock.MAX_TITLE_LENGTH && it.start < it.end }) { "Keep at most ten personal blocks with a title and valid times." }
         val windowStart = dateAt(options.date, options.start)
         val windowEnd = dateAt(options.date, options.end)
         val buffer = options.bufferMinutes * 60L
@@ -37,10 +49,10 @@ class FindFreeTimeUseCase {
             timed += ScheduleEntry(event.key, event.name, event.start, event.end, ScheduleKind.EVENT)
         }
         val busy = timed.distinctBy { Triple(it.key, it.start, it.end) }.map { entry ->
-            block(entry.key, entry.title, entry.start, entry.end, entry.kind.name, windowStart, windowEnd, buffer)
+            block(entry.key, entry.title, entry.start, entry.end, entry.kind, windowStart, windowEnd, buffer)
         }.filterNotNull().toMutableList()
         personal.forEach { entry ->
-            block("personal:${entry.id}", entry.title, entry.start, entry.end, "PERSONAL", windowStart, windowEnd, buffer)?.let(busy::add)
+            block("personal:${entry.id}", entry.title, entry.start, entry.end, null, windowStart, windowEnd, buffer)?.let(busy::add)
         }
         busy.sortWith(compareBy({ it.bufferedStart }, { it.bufferedEnd }, { it.key }))
         val slots = mutableListOf<FreeTimeSlot>()
@@ -83,7 +95,7 @@ class FindFreeTimeUseCase {
         }
     }
 
-    private fun block(key: String, title: String, start: Long, reportedEnd: Long, kind: String, windowStart: Long, windowEnd: Long, buffer: Long): FreeTimeBusyBlock? {
+    private fun block(key: String, title: String, start: Long, reportedEnd: Long, kind: ScheduleKind?, windowStart: Long, windowEnd: Long, buffer: Long): FreeTimeBusyBlock? {
         require(start in -62135596800L..253402300799L && reportedEnd in -62135596800L..253402300799L) { "A saved event has an unsupported timestamp. Refresh the schedule before planning." }
         val unknown = reportedEnd <= start
         val end = if (unknown) {

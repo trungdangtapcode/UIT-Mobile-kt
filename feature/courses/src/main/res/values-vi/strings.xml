@@ -72,4 +72,9 @@
     <string name="inbox_uit_forum">UIT Forum</string>
     <string name="inbox_uit_forum_public">Thảo luận toàn trường · không cần đăng nhập</string>
     <string name="inbox_school_announcements">Thông báo trường</string>
+    <string name="courses_reply_sent">Đã gửi phản hồi</string>
+    <string name="courses_download_saved">Đã lưu %1$s</string>
+    <string name="courses_submission_saved">Đã lưu tệp vào bài nộp. Kiểm tra Moodle xem bạn còn cần xác nhận nộp bài không.</string>
+    <string name="srch_result_unavailable">Kết quả đã lưu này không còn khả dụng.</string>
+    <string name="srch_open_failed">Không mở được tệp đã lưu. Hãy thử lại.</string>
 </resources>

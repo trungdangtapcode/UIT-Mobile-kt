@@ -23,4 +23,9 @@
     <string name="wd_close">Đóng</string>
     <string name="account_sheet_title">Tài khoản và giao diện</string>
     <string name="account_sheet_detail">Dịch vụ đã kết nối và tùy chọn trên thiết bị</string>
+    <string name="account_load_failed">Không đọc được tài khoản đã lưu. Hãy mở lại ứng dụng.</string>
+    <string name="account_save_failed">Không lưu được phiên đăng nhập. Hãy thử lại.</string>
+    <string name="account_remove_failed">Không thể xóa hết dữ liệu trên máy. Hãy kiểm tra các tài khoản đã liên kết.</string>
+    <string name="account_refresh_failed">Không đồng bộ được dữ liệu đã lưu. Hãy thử lại.</string>
+    <string name="notifications_denied">Thông báo đã tắt. Bạn vẫn có thể xem hạn nộp trong Hộp thư.</string>
 </resources>

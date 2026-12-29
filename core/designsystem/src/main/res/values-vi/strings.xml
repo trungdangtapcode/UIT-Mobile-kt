@@ -53,4 +53,11 @@
     <string name="transcript_summary_only">Portal chỉ trả điểm tổng hợp. Hãy cập nhật để xem chi tiết học kỳ.</string>
     <string name="transcript_older_rows">Portal chỉ cập nhật điểm tổng hợp. Chi tiết học kỳ được lưu lúc %2$s ngày %1$s.</string>
     <string name="transcript_undated_rows">Portal chỉ cập nhật điểm tổng hợp. Chưa xác định được thời điểm lưu chi tiết học kỳ.</string>
+    <string name="error_expired">Phiên UIT đã hết hạn. Vào Tài khoản để đăng nhập lại.</string>
+    <string name="error_offline">Bạn đang ngoại tuyến. Bạn vẫn có thể dùng dữ liệu đã lưu.</string>
+    <string name="error_response">Không đọc được phản hồi từ %1$s. Hãy thử đồng bộ lại sau.</string>
+    <string name="error_service">Tạm thời chưa kết nối được %1$s. Hãy thử đồng bộ lại sau.</string>
+    <string name="service_moodle">Moodle</string>
+    <string name="service_daa">DAA</string>
+    <string name="service_portal">UIT Portal</string>
 </resources>

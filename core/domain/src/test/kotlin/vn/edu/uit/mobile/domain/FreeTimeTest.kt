@@ -74,7 +74,7 @@ class FreeTimeTest {
         val result = find(PortalSnapshot(events = listOf(due)), options, listOf(block))
         assertEquals(listOf("08:00" to "11:45", "13:15" to "18:00"), times(result))
         assertEquals(1, result.deadlines.size)
-        assertEquals("PERSONAL", result.busy.single().kind)
+        assertNull(result.busy.single().scheduleKind)
     }
 
     @Test fun `unknown event ends stop at its own UIT midnight and buffers can reach the next day`() {

@@ -101,7 +101,15 @@ internal object CampusExcerpts {
             if (wants("ngan hang nao", "which bank", "what bank")) {
                 eligible.firstOrNull { it.has("ngan hang", "bank") && it.has("chi su dung", "su dung tai khoan", "chi tra", "tai khoan mo tai", "must use") }?.let(selected::add)
             }
-            for (passage in selected.take(if (order == 0) 6 else if (cohortSchedule) 4 else 2)) {
+            for (passage in selected.take(
+                if (order == 0) {
+                    6
+                } else if (cohortSchedule) {
+                    4
+                } else {
+                    2
+                }
+            )) {
                 if (facts.size >= 10) break
                 addFact(facts, used, item, passage)
             }

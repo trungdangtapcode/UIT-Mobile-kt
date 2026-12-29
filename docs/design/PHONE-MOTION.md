@@ -96,3 +96,13 @@ samples. The deadline comparison uses the frame's own deadline when present.
 A missing deadline count remains unknown. Frame completion is different from
 screen presentation time. Use [Macrobenchmark](https://developer.android.com/topic/performance/benchmarking/macrobenchmark-metrics)
 for controlled regression measurements across devices.
+
+### Software emulator diagnostic
+
+On 2026-12-29 UTC, an account-free Android 13 Google APIs x86_64 emulator
+running Preview 0.1.13 under CPU emulation showed a
+[System UI timeout](../research/evidence/android-13-software-emulator-anr.png).
+Five rapid schedule moves passed selection assertions, but the screenshot API
+returned no bitmap. The public Forum list did not load within 90 seconds.
+Four measured frames on this host do not establish phone performance.
+This attempt did not verify TalkBack or the zero-scale path on a device.

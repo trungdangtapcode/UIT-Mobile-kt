@@ -12,4 +12,16 @@
     <string name="widget_open_schedule">Mở lịch học</string>
     <string name="widget_open_deadlines">Mở hạn nộp</string>
     <string name="widget_saved">Lịch đã lưu · GMT+07</string>
+    <string name="widget_sign_in">Đăng nhập UIT SSO</string>
+    <string name="widget_open_sync">Mở UIT Mobile để đồng bộ</string>
+    <string name="widget_no_classes">Không có lớp sắp tới</string>
+    <string name="widget_tap">Chạm để mở UIT Mobile</string>
+    <string name="widget_no_meetings">Chưa có buổi học trong 14 ngày tới</string>
+    <string name="widget_login_deadlines">Đăng nhập để xem hạn nộp</string>
+    <string name="widget_sync_deadlines">Đồng bộ để xem hạn nộp</string>
+    <string name="widget_no_deadlines">Chưa có hạn nộp cần xử lý trong dữ liệu đã lưu</string>
+    <string name="widget_overdue">Quá hạn</string>
+    <string name="widget_due">Hạn %1$s</string>
+    <string name="widget_due_dated">Hạn %1$s %2$s</string>
+    <string name="widget_check_status">Kiểm tra trạng thái</string>
 </resources>

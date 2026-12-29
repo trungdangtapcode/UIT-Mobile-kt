@@ -1,7 +1,10 @@
 package vn.edu.uit.mobile.designsystem
 
+import android.app.LocaleManager
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Build
+import android.os.LocaleList
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -29,10 +32,19 @@ object LanguagePreference {
     private const val FILE = "appearance"
     private const val KEY = "language"
 
-    fun read(context: Context): AppLanguage = AppLanguage.fromTag(context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY, null))
+    fun read(context: Context): AppLanguage {
+        if (Build.VERSION.SDK_INT >= 33) {
+            val selected = context.getSystemService(LocaleManager::class.java)?.applicationLocales
+            if (selected != null && !selected.isEmpty) return AppLanguage.fromTag(selected[0].language)
+        }
+        return AppLanguage.fromTag(context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY, null))
+    }
 
     fun write(context: Context, language: AppLanguage) {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY, language.tag).apply()
+        if (Build.VERSION.SDK_INT >= 33) {
+            context.getSystemService(LocaleManager::class.java)?.applicationLocales = LocaleList(language.locale)
+        }
     }
 }
 

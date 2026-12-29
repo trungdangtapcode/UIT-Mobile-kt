@@ -38,7 +38,10 @@ sealed interface CoursesIntent {
     data object DismissH5p : CoursesIntent
 }
 sealed interface CoursesEffect {
-    data class Message(val text: String) : CoursesEffect
+    data object ReplySent : CoursesEffect
+    data class FileSaved(val name: String) : CoursesEffect
+    data object SubmissionSaved : CoursesEffect
+    data class Failure(val error: AppError) : CoursesEffect
     data class OpenFile(val path: String, val course: Course? = null, val file: CourseFile? = null) : CoursesEffect
 }
 class CoursesViewModel(private val repository: PortalRepository) : BaseMviViewModel<CoursesState, CoursesIntent, CoursesEffect>(CoursesState()) {
@@ -121,11 +124,11 @@ class CoursesViewModel(private val repository: PortalRepository) : BaseMviViewMo
             else -> viewModelScope.launch {
                 val course = state.value.selected ?: return@launch
                 when (intent) {
-                    is CoursesIntent.Reply -> result(repository.reply(course, intent.postId, intent.message)) { effects.send(CoursesEffect.Message("Reply sent")) }
+                    is CoursesIntent.Reply -> result(repository.reply(course, intent.postId, intent.message)) { effects.send(CoursesEffect.ReplySent) }
                     is CoursesIntent.Download -> result(repository.download(course, intent.file)) {
                         currentCoroutineContext().ensureActive()
                         if (state.value.selected?.let { selected -> selected.accountId == course.accountId && selected.id == course.id } == true) {
-                            effects.send(CoursesEffect.Message("Saved ${intent.file.name}"))
+                            effects.send(CoursesEffect.FileSaved(intent.file.name))
                             effects.send(CoursesEffect.OpenFile(it.path, course, intent.file))
                         }
                     }
@@ -133,7 +136,7 @@ class CoursesViewModel(private val repository: PortalRepository) : BaseMviViewMo
                     is CoursesIntent.Submit -> {
                         state.value = state.value.copy(loading = true)
                         result(SubmitAssignmentUseCase(repository)(course, intent.assignment, intent.name, intent.bytes, intent.confirmed)) {
-                            effects.send(CoursesEffect.Message("File saved to your submission. Check Moodle for any final submit step."))
+                            effects.send(CoursesEffect.SubmissionSaved)
                             result(repository.submission(course, intent.assignment)) { status -> state.value = state.value.copy(status = state.value.status + (intent.assignment.id to status)) }
                         }
                         state.value = state.value.copy(loading = false)
@@ -148,7 +151,7 @@ class CoursesViewModel(private val repository: PortalRepository) : BaseMviViewMo
             is AppResult.Success -> success(result.data)
             is AppResult.Failure -> {
                 state.value = state.value.copy(error = result.error)
-                effects.send(CoursesEffect.Message(result.error.text()))
+                effects.send(CoursesEffect.Failure(result.error))
             }
         }
     }

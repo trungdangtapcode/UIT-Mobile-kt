@@ -82,7 +82,7 @@ import vn.edu.uit.mobile.model.*
                 SearchField(state.query, onQuery, stringResource(R.string.srch_field_hint))
                 Text(stringResource(R.string.srch_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (state.unownedNotices) InlineNotice(stringResource(R.string.srch_unowned))
-                state.message?.let { InlineNotice(it) }
+                state.problem?.let { InlineNotice(it.label()) }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text(stringResource(R.string.srch_all)) }, shape = TechnicalShapes.Control)
                     WorkspaceSearchKind.entries.forEach { kind -> FilterChip(selected = filter == kind, onClick = { filter = kind }, label = { Text(searchKindLabel(kind)) }, shape = TechnicalShapes.Control) }
@@ -128,7 +128,7 @@ import vn.edu.uit.mobile.model.*
                         if (it.room.isNotBlank()) Text(stringResource(R.string.srch_room, it.room))
                     }
                     Text(stringResource(R.string.srch_saved_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    state.message?.let { InlineNotice(it, true) }
+                    state.problem?.let { InlineNotice(it.label(), true) }
                 }
             }
             val files = (listOfNotNull(selected.file) + if (selected.file == null) selected.module?.files.orEmpty() + selected.assignment?.files.orEmpty() else emptyList()).distinctBy { it.url }
@@ -156,3 +156,10 @@ private fun searchKindLabel(kind: WorkspaceSearchKind): String = stringResource(
         WorkspaceSearchKind.NOTICES -> R.string.srch_kind_notices
     }
 )
+
+@Composable
+private fun SearchProblem.label(): String = when (this) {
+    SearchProblem.Unavailable -> stringResource(R.string.srch_result_unavailable)
+    SearchProblem.OpenFailed -> stringResource(R.string.srch_open_failed)
+    is SearchProblem.DownloadFailed -> error.text()
+}

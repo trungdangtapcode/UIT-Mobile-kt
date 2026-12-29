@@ -2,7 +2,7 @@
 
 This guide covers the first public Android release of UIT Mobile. The initial
 audit took place on 2026-12-10. See the [current release checklist](#current-release-checklist)
-for the status as of 2026-12-28.
+for the handoff as of 2026-12-30.
 Start release work on a dedicated branch from an agreed commit and record that
 commit in the release notes. Build on the Linux VPS and use Play Console in a
 browser for the upload.
@@ -224,15 +224,24 @@ Sources: [Set up testing tracks](https://support.google.com/googleplay/android-d
 
 ## Current release checklist
 
-Done on VPS:
-- Installed Android SDK Platform 36 and Build-Tools 36.0.0 in `/tmp/uit-android-sdk`, plus Temurin JDK 21 via `mise`.
-- Updated `compileSdk = 36` and `targetSdk = 36` in [app/build.gradle.kts](../app/build.gradle.kts) and `compileSdk = 36` in [uit.android.library.gradle.kts](../build-logic/src/main/kotlin/uit.android.library.gradle.kts), with optional `keystore.properties` release signing support.
-- Verified `./gradlew :app:lintRelease :app:testReleaseUnitTest :app:bundleRelease` passes (unsigned `app-release.aab` built).
+### Verified
 
-Remaining TODOs when ready to release:
-- [ ] **Release branch** — Choose a reviewed commit from `main` and record its SHA for the release.
-- [ ] **Signing:** Provide or generate the upload keystore and create local `keystore.properties` (ignored by Git), then rebuild and verify signed `app-release.aab` + `bundletool validate`.
-- [ ] **Version & ID:** Confirm `applicationId` (`vn.edu.uit.mobile`) and `versionCode` (`7` or bump if needed) before uploading to Play Console.
-- [x] Publish the English and Vietnamese privacy pages and bundle both translations in the Android reader.
-- [ ] Enter the public URL in the Play Console privacy field and verify it from the listing and the selected build.
-- [ ] Verify reusable reviewer access and complete declarations before wider distribution. Check the selected testing track and account requirements.
+- [x] PR #106 merged, including the in-app privacy reader from #107.
+- [x] The owner installed version 8 (0.1.7) through the internal track and confirmed the student profile fix. The package is `vn.edu.uit.mobile` and the target is API 36.
+- [x] [Privacy Policy](https://trungdangtapcode.github.io/uit-mobile/privacy/) is live and readable without sign-in. The app bundles both translations for offline reading.
+
+### Internal testing
+
+- [x] The developer account, app entry, signing key and internal tester list were used for versions 7 and 8.
+- [x] Version 8 replaced version 7 on the internal track. The owner reported submitting the app for review.
+- [x] Version 9 (0.1.8) is a **local candidate**. See the [verified artifacts](SE114.md#candidate-verification-on-december-30-2026-jst) for the signing checks, hashes, and separate preview package.
+- [ ] Confirm that 9 is still higher than all uploaded version codes. Verify the local checksum and upload only the signed AAB.
+- [ ] On a Play-installed device, confirm the upgrade from v8 with retained accounts. Check sync, timetable, reminders, widgets, the privacy reader and a test-account removal.
+
+### Before public release
+
+- [ ] Confirm permission to use the UIT name and emblem or update the branding. Prepare the store listing, screenshots and support contact.
+- [ ] Enter the public Privacy Policy URL and complete Data safety, Health apps, Ads, Content rating and Target audience declarations for the submitted build. Check the applicable requirements for any enabled Forum and generative AI features.
+- [ ] Complete **App access** with English instructions and reusable reviewer access to restricted features. Use a UIT-approved test account with sample records. If using an offline demo, verify coverage and arrange access for any live integrations that reviewers still need to exercise.
+- [ ] If the personal developer account was created after 13 November 2023, run Closed testing with at least 12 continuously opted-in testers for at least 14 days, then apply for Production access.
+- [ ] Submit the verified build for review. After approval, confirm the store listing and installation from Google Play.

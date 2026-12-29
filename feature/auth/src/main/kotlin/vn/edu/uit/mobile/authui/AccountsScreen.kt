@@ -13,31 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.launch
 import vn.edu.uit.mobile.designsystem.*
-import vn.edu.uit.mobile.domain.*
 import vn.edu.uit.mobile.feature.auth.R
 import vn.edu.uit.mobile.model.*
-
-@Immutable data class AccountsState(val accounts: List<Account> = emptyList())
-sealed interface AccountsIntent {
-    data class Remove(val id: String) : AccountsIntent
-    data class Save(val sessions: List<PortalSession>) : AccountsIntent
-}
-class AccountsViewModel(private val repository: AccountRepository) : BaseMviViewModel<AccountsState, AccountsIntent, String>(AccountsState()) {
-    init {
-        viewModelScope.launch { repository.accounts.collect { state.value = AccountsState(it) } }
-    }
-    override fun onIntent(intent: AccountsIntent) {
-        viewModelScope.launch {
-            when (intent) {
-                is AccountsIntent.Remove -> repository.remove(intent.id)
-                is AccountsIntent.Save -> repository.saveSessions(intent.sessions)
-            }
-        }
-    }
-}
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -59,7 +37,7 @@ fun AccountsScreen(viewModel: AccountsViewModel, onLogin: (String) -> Unit, dark
         }
         state.accounts.forEach { account ->
             Panel {
-                Row(modifier = if (onProfile != null) Modifier.fillMaxWidth().clickable(onClickLabel = "View student profile") { onProfile(account) } else Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(modifier = if (onProfile != null) Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.auth_view_profile)) { onProfile(account) } else Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     IconTile(if (account.portal != PortalType.MOODLE) Icons.Outlined.School else Icons.AutoMirrored.Outlined.MenuBook, if (account.portal != PortalType.MOODLE) WorkspaceColors.Teal else WorkspaceColors.Ocean)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(accountTypeLabel(account), style = MaterialTheme.typography.titleSmall)

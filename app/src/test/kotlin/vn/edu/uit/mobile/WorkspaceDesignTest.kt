@@ -15,6 +15,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import vn.edu.uit.mobile.academic.*
 import vn.edu.uit.mobile.authui.*
+import vn.edu.uit.mobile.common.AppError
 import vn.edu.uit.mobile.courses.*
 import vn.edu.uit.mobile.dashboard.*
 import vn.edu.uit.mobile.designsystem.*
@@ -28,6 +29,26 @@ import vn.edu.uit.mobile.widgets.*
 class WorkspaceDesignTest {
     @get:Rule val compose = createComposeRule()
     private val data = WorkspacePreviewData
+
+    @Test
+    @Config(qualifiers = "vi-rVN-w360dp-h800dp-mdpi")
+    fun portalErrorsAreLocalizedAndDistinctFromSessionExpiry() {
+        var failure by mutableStateOf<AppError>(AppError.PortalUnavailable(PortalType.UIT_PORTAL, "invalidresponse"))
+        compose.setContent {
+            UitTheme(dark = true, dynamic = false) {
+                WorkspaceFrame(0, {}, {}, "", false, false, 0, errorMessage = failure.text(), onSearch = {}) {
+                    DashboardContent(DashboardState())
+                }
+            }
+        }
+        compose.onNodeWithText("Không đọc được phản hồi từ UIT Portal.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("invalidresponse", substring = true).assertDoesNotExist()
+        capture("portal-response-vi-360")
+        compose.runOnIdle { failure = AppError.NetworkOffline }
+        compose.onNodeWithText("Bạn đang ngoại tuyến.", substring = true).assertIsDisplayed()
+        compose.runOnIdle { failure = AppError.SessionExpired }
+        compose.onNodeWithText("Phiên UIT đã hết hạn.", substring = true).assertIsDisplayed()
+    }
 
     @Test fun widgetPickerCanPinEitherSizeAndExplainsTheManualPath() {
         var pinned: ScheduleWidgetKind? = null

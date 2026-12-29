@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.map
 import org.junit.*
 import org.junit.Assert.*
 import org.junit.runner.RunWith
+import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
@@ -62,7 +63,9 @@ class WidgetNavigationTest {
         // Assertions name English interface text, so pin the language before the Activity starts.
         LanguagePreference.write(ApplicationProvider.getApplicationContext(), AppLanguage.ENGLISH)
         startKoin {
+            androidContext(ApplicationProvider.getApplicationContext())
             modules(
+                workspaceModule(),
                 module {
                     single<PortalRepository> { repository }
                     single<AnnouncementRepository> {
@@ -392,6 +395,20 @@ class WidgetNavigationTest {
             activity.newIntent(WidgetRoute("schedule", "2026-10-27").intent(context))
             compose.onNodeWithContentDescription("Show schedule for 2026-10-27").assertIsSelected()
             compose.onNodeWithText("Share PNG").assertDoesNotExist()
+        } finally {
+            activity.pause().stop().destroy()
+        }
+    }
+
+    @Test fun scheduleWidgetCanFocusAnotherDayWhilePersonalPlanningIsOpen() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val activity = Robolectric.buildActivity(MainActivity::class.java, WidgetRoute("schedule", "2026-10-26").intent(context)).setup().visible()
+        try {
+            compose.onNodeWithText("Find free time").performScrollTo().performClick()
+            compose.onNodeWithTag("free-time-content").assertExists()
+            activity.newIntent(WidgetRoute("schedule", "2026-10-27").intent(context))
+            compose.onNodeWithContentDescription("Show schedule for 2026-10-27").assertIsSelected()
+            compose.onNodeWithTag("free-time-content").assertDoesNotExist()
         } finally {
             activity.pause().stop().destroy()
         }

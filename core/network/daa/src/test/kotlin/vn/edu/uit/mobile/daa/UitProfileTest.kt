@@ -6,8 +6,8 @@ import org.junit.jupiter.api.Test
 import vn.edu.uit.mobile.common.InvalidResponseException
 
 class UitProfileTest {
-    private fun html(profile: String): String {
-        val frame = JsonArray(listOf(JsonPrimitive(1), JsonPrimitive("1:[\"$\",\"div\",null,{\"profile\":$profile}]\n")))
+    private fun html(profile: String, prefix: String = ""): String {
+        val frame = JsonArray(listOf(JsonPrimitive(1), JsonPrimitive(prefix + "1:[\"$\",\"div\",null,{\"profile\":$profile}]\n")))
         return "<html><script>self.__next_f.push($frame)</script></html>"
     }
     private val profile = """{"studentCode":"TEST001","fullName":"Alex Morgan","academic":{"student_code":"TEST001","faculty_name":"Computer Science","major_name":"Software Engineering","class_name":"SE2026","passed_credits":0},"personal":{"full_name":"Alex Morgan","phone":"TEST-PHONE","date_of_birth":"2005-01-01","id_card_number":null},"family":{"mother":{"full_name":"Test Parent","is_deceased_or_unknown":false},"notice_contacts":[{"full_name":"Emergency Test","is_primary":true}]},"imageProfile":[{"label":"Transcript","imageUrl":"https://portal.uit.edu.vn/private-document?token=SECRET-TEST","required":true}],"visibleTabs":["personal","family","academic","images"]}"""
@@ -24,6 +24,13 @@ class UitProfileTest {
         assertFalse(details.toString().contains("SECRET-TEST"))
         assertFalse(details.toString().contains("private-document"))
         assertNull(details.portrait)
+    }
+
+    @Test fun `unnumbered React resource hints do not hide the student profile`() {
+        val hints = """:HC["/", ""]""" + "\n" + """:HL["/styles.css","style"]""" + "\n"
+        assertEquals("Alex Morgan", UitPortalParser.profile(html(profile, hints)).fullName)
+        assertEquals("TEST001", UitProfileParser.parse(html(profile, hints)).studentCode)
+        assertThrows(InvalidResponseException::class.java) { UitProfileParser.parse(html(profile, ":X[]\n")) }
     }
 
     @Test fun `empty portal visibility list uses the portal default groups`() {

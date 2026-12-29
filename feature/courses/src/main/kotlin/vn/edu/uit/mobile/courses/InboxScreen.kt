@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,7 +57,7 @@ sealed interface InboxIntent {
     data class ShowDeadlines(val overdue: Boolean = false) : InboxIntent
 }
 sealed interface InboxEffect {
-    data class Notice(val text: String) : InboxEffect
+    data class Notice(val error: AppError) : InboxEffect
     data class MessageSent(val conversationId: Long) : InboxEffect
 }
 class InboxViewModel(private val repository: PortalRepository) : BaseMviViewModel<InboxState, InboxIntent, InboxEffect>(InboxState()) {
@@ -79,7 +80,7 @@ class InboxViewModel(private val repository: PortalRepository) : BaseMviViewMode
                     is AppResult.Success -> success(value.data)
                     is AppResult.Failure -> {
                         state.value = state.value.copy(error = value.error)
-                        effects.send(InboxEffect.Notice(value.error.text()))
+                        effects.send(InboxEffect.Notice(value.error))
                     }
                 }
             }
@@ -116,11 +117,12 @@ class InboxViewModel(private val repository: PortalRepository) : BaseMviViewMode
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
     var drafts by rememberSaveable { mutableStateOf(mapOf<Long, String>()) }
+    val context = LocalContext.current
     val messageSent = stringResource(R.string.inbox_message_sent)
     LaunchedEffect(viewModel) {
         viewModel.uiEffect.collect { effect ->
             when (effect) {
-                is InboxEffect.Notice -> snack.showSnackbar(effect.text)
+                is InboxEffect.Notice -> snack.showSnackbar(effect.error.text(context))
                 is InboxEffect.MessageSent -> {
                     drafts = drafts - effect.conversationId
                     snack.showSnackbar(messageSent)

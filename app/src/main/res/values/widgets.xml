@@ -11,4 +11,17 @@
     <string name="widget_open_schedule">Open class schedule</string>
     <string name="widget_open_deadlines">Open deadlines</string>
     <string name="widget_saved">Saved schedule · GMT+07</string>
+    <string name="widget_sign_in">Sign in with UIT SSO</string>
+    <string name="widget_open_sync">Open UIT Mobile to sync</string>
+    <string name="widget_no_classes">No upcoming classes</string>
+    <string name="widget_tap">Tap to open UIT Mobile</string>
+    <string name="widget_no_meetings">No meetings found in the next 14 days</string>
+    <string name="widget_login_deadlines">Sign in to load deadlines</string>
+    <string name="widget_sync_deadlines">Sync to load deadlines</string>
+    <string name="widget_no_deadlines">No pending deadlines in saved data</string>
+    <string name="widget_overdue">Overdue</string>
+    <string name="widget_due">Due %1$s</string>
+    <string name="widget_due_dated">Due %1$s %2$s</string>
+    <string name="widget_check_status">Check status</string>
+    <string name="widget_zone" translatable="false">GMT+07</string>
 </resources>

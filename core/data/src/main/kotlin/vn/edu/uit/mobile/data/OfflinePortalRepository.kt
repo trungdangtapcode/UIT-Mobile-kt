@@ -1,6 +1,5 @@
 package vn.edu.uit.mobile.data
 
-import android.content.Context
 import java.io.File
 import java.security.MessageDigest
 import kotlinx.coroutines.*
@@ -8,47 +7,12 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.*
-import vn.edu.uit.mobile.auth.*
 import vn.edu.uit.mobile.common.*
 import vn.edu.uit.mobile.daa.*
-import vn.edu.uit.mobile.database.*
 import vn.edu.uit.mobile.domain.*
 import vn.edu.uit.mobile.model.*
 import vn.edu.uit.mobile.moodle.*
 import vn.edu.uit.mobile.network.*
-
-class VaultAccountRepository(private val vault: SessionStore, private val store: SnapshotStore, private val materials: File? = null, private val onRemove: (String) -> Unit = {}) : AccountRepository {
-    private val updates = Mutex()
-    override val accounts: Flow<List<Account>> = vault.sessions.map { sessions -> sessions.map { it.account } }
-    override suspend fun saveSessions(sessions: List<PortalSession>) = updates.withLock {
-        vault.save(sessions)
-    }
-    override suspend fun remove(accountId: String) = updates.withLock {
-        vault.remove(accountId)
-        // Once the session is removed, cancellation must not skip its local-data cleanup.
-        withContext(NonCancellable + Dispatchers.IO) {
-            try {
-                onRemove(accountId)
-            } finally {
-                try {
-                    store.delete(accountId)
-                } finally {
-                    materials?.let { root -> File(root, accountFolder(accountId)).deleteRecursively() }
-                }
-            }
-        }
-    }
-}
-
-/** Removal waits for an in-progress write. A writer queued behind deletion must recheck the account. */
-internal class AccountSnapshotStore(private val vault: SessionStore, private val delegate: SnapshotStore) : SnapshotStore by delegate {
-    private val writes = Mutex()
-    override suspend fun write(accountId: String, snapshot: PortalSnapshot) = writes.withLock {
-        if (vault.sessions.first().none { it.account.id == accountId }) throw SessionExpiredException()
-        delegate.write(accountId, snapshot)
-    }
-    override suspend fun delete(accountId: String) = writes.withLock { delegate.delete(accountId) }
-}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OfflinePortalRepository(
@@ -392,62 +356,4 @@ class OfflinePortalRepository(
     }
     override suspend fun inspectH5p(course: Course, file: CourseFile) = withCourse(course) { _, transport -> H5pPackageReader().read(transport.request(file.url)) }
 }
-class UitGraph(context: Context) {
-    private val app = context.applicationContext
-    val database = UitDatabase.create(app)
-    val vault = EncryptedSessionVault(app)
-    val store: SnapshotStore = AccountSnapshotStore(vault, RoomSnapshotStore(database))
-    private val studyStorage = StudyPrivateStorage(app)
-    private val bookmarkStorage = StudyPrivateStorage(app, "bookmarks", "uit.bookmarks.v1")
-    private val workloadStorage = StudyPrivateStorage(app, "workload", "uit.workload.v1")
-    private val revisionStorage = StudyPrivateStorage(app, "revision", "uit.revision.v1")
-    private val practiceStorage = StudyPrivateStorage(app, "practice", "uit.practice.v1")
-    private val knowledgeStorage = StudyPrivateStorage(app, "knowledge", "uit.knowledge.v1")
-    private val readingStorage = StudyPrivateStorage(app, "reading", "uit.reading.v1")
-    val accounts: AccountRepository = VaultAccountRepository(vault, store, File(app.filesDir, "materials")) { id ->
-        runCatching { AssignmentReminderNotifier(app).cancel(id) }
-        try {
-            studyStorage.removeAccount(id)
-        } finally {
-            try {
-                bookmarkStorage.removeAccount(id)
-            } finally {
-                try {
-                    workloadStorage.removeAccount(id)
-                } finally {
-                    try {
-                        revisionStorage.removeAccount(id)
-                    } finally {
-                        try {
-                            practiceStorage.removeAccount(id)
-                        } finally {
-                            try {
-                                readingStorage.removeAccount(id)
-                            } finally {
-                                knowledgeStorage.removeAccount(id)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    val bookmarks: BookmarkRepository = LocalBookmarkRepository(bookmarkStorage, accounts)
-    val workload: WorkloadRepository = LocalWorkloadRepository(workloadStorage, accounts, store)
-    val revision: RevisionRepository = LocalRevisionRepository(revisionStorage, accounts)
-    val practice: PracticeRepository = LocalPracticeRepository(practiceStorage, accounts)
-    val knowledge: KnowledgeRepository = LocalKnowledgeRepository(knowledgeStorage, accounts)
-    val announcements: AnnouncementRepository = createAnnouncementRepository(app)
-    val forum: ForumRepository = createForumRepository(app)
-    val reading: ReadingRepository = LocalReadingRepository(readingStorage, accounts)
-    val studyAi = ConnectedStudyAiRepository(studyStorage, accounts, chatGptReturnUri = "uitmobile-chatgpt://${app.packageName}/return")
-    val uma: UmaRepository = createUmaRepository(app)
-    val assistant: AssistantRepository = createAssistantRepository(app, announcements, studyAi)
-    val portal: PortalRepository = OfflinePortalRepository(vault, store, File(app.filesDir, "materials"))
-    companion object {
-        @Volatile private var instance: UitGraph? = null
-        fun get(context: Context): UitGraph = instance ?: synchronized(this) { instance ?: UitGraph(context).also { instance = it } }
-    }
-}
-
 internal fun accountFolder(accountId: String): String = MessageDigest.getInstance("SHA-256").digest(accountId.toByteArray()).take(8).joinToString("") { "%02x".format(it) }

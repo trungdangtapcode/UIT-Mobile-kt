@@ -242,6 +242,14 @@ exercises the evidence path. Individual eligibility, applicability to
 a specific student's cohort and generation through a live model remain
 separate acceptance checks.
 
+The follow-up verified B03 and U04 with current public pages. B03 cited
+the instructions for the bank-account field in Portal. U04 initially
+found the health announcement but missed the dated registration window.
+The selector now recognizes questions about whether registration is
+still open and preserves the cutoff from the announcement as a
+verbatim quote. It did not infer current availability or personal
+appointment status.
+
 The configured live model check returned HTTP 401 `expired_secret_key`
 before a usable answer. A valid provider connection is still needed for the
 model-answer gate. These checks also leave the full manual question matrix

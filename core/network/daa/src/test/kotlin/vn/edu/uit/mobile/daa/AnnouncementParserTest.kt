@@ -88,22 +88,26 @@ class AnnouncementParserTest {
             <p>0 kết quả cho "đăng ký học phần"</p>
         """.trimIndent()
         var requests = 0
-        val client = PublicAnnouncementClient(HttpClient(MockEngine { request ->
-            assertEquals("portal.uit.edu.vn", request.url.host)
-            assertEquals("/bai-viet", request.url.encodedPath)
-            assertEquals("đăng ký học phần", request.url.parameters["q"])
-            assertEquals("thong-bao", request.url.parameters["category"])
-            assertNull(request.headers[HttpHeaders.Cookie])
-            assertNull(request.headers[HttpHeaders.Authorization])
-            val html = if (++requests == 1) {
-                assertNull(request.url.parameters["page"])
-                resultPage
-            } else {
-                assertEquals("2", request.url.parameters["page"])
-                emptyPage
-            }
-            respond(html, headers = headersOf(HttpHeaders.ContentType, "text/html"))
-        }))
+        val client = PublicAnnouncementClient(
+            HttpClient(
+                MockEngine { request ->
+                    assertEquals("portal.uit.edu.vn", request.url.host)
+                    assertEquals("/bai-viet", request.url.encodedPath)
+                    assertEquals("đăng ký học phần", request.url.parameters["q"])
+                    assertEquals("thong-bao", request.url.parameters["category"])
+                    assertNull(request.headers[HttpHeaders.Cookie])
+                    assertNull(request.headers[HttpHeaders.Authorization])
+                    val html = if (++requests == 1) {
+                        assertNull(request.url.parameters["page"])
+                        resultPage
+                    } else {
+                        assertEquals("2", request.url.parameters["page"])
+                        emptyPage
+                    }
+                    respond(html, headers = headersOf(HttpHeaders.ContentType, "text/html"))
+                }
+            )
+        )
         val first = client.searchPortal(term, 0)
         assertEquals("Schedule amendment", first.items.single().title)
         assertTrue(first.more)

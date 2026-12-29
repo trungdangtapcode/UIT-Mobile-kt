@@ -89,7 +89,10 @@ import vn.edu.uit.mobile.model.*
     LaunchedEffect(viewModel) {
         viewModel.uiEffect.collect { effect ->
             when (effect) {
-                is CoursesEffect.Message -> snack.showSnackbar(effect.text)
+                CoursesEffect.ReplySent -> snack.showSnackbar(context.getString(R.string.courses_reply_sent))
+                CoursesEffect.SubmissionSaved -> snack.showSnackbar(context.getString(R.string.courses_submission_saved))
+                is CoursesEffect.FileSaved -> snack.showSnackbar(context.getString(R.string.courses_download_saved, effect.name))
+                is CoursesEffect.Failure -> snack.showSnackbar(effect.error.text(context))
                 is CoursesEffect.OpenFile -> {
                     if (!openSavedCourseFile(context, effect.path, effect.course, effect.file, onOpenPdf)) snack.showSnackbar(context.getString(R.string.courses_file_saved_error))
                 }

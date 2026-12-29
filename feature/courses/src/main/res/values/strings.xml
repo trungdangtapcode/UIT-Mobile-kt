@@ -73,4 +73,9 @@
     <string name="inbox_uit_forum">UIT Forum</string>
     <string name="inbox_uit_forum_public">Public campus discussions · no sign-in needed</string>
     <string name="inbox_school_announcements">University announcements</string>
+    <string name="courses_reply_sent">Reply sent</string>
+    <string name="courses_download_saved">Saved %1$s</string>
+    <string name="courses_submission_saved">File saved to your submission. Check Moodle for any final submit step.</string>
+    <string name="srch_result_unavailable">That saved result is no longer available.</string>
+    <string name="srch_open_failed">The saved file could not be opened. Try again.</string>
 </resources>

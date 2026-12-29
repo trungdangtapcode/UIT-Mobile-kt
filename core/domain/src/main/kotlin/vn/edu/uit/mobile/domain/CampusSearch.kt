@@ -63,10 +63,17 @@ object CampusRanking {
         match.groupValues[1].toInt().takeIf { match.groupValues[2].toInt() == it + 1 }
     }.toSet()
 
+    private val semester = Regex("""\b(?:hk|hoc ky|semester)\s*([123])\b""")
+
+    fun compatibleSemester(query: CampusQuery, title: String): Boolean {
+        val requested = semester.find(query.text)?.groupValues?.get(1) ?: return true
+        val offered = semester.findAll(announcementText(title)).map { it.groupValues[1] }.toSet()
+        return offered.isEmpty() || requested in offered
+    }
+
     fun compatibleTitle(year: Int?, title: String): Boolean {
-        if (year == null) return true
         val named = periods(title)
-        return named.isEmpty() || year in named
+        return year == null || named.isEmpty() || year in named
     }
 
     fun supportsYear(year: Int?, title: String, paragraphs: List<String>, linkedPublicationDate: String? = null): Boolean {

@@ -146,6 +146,36 @@ class AssistantDiscoveryTest {
         assertEquals(listOf(1), datedFacts.flatMap { it.references }.map { it.paragraph })
     }
 
+    @Test fun courseRegistrationRejectsTheOtherSemesterOfTheSameAcademicYear() {
+        val query = CampusVocabulary.query("Có đổi lịch đăng ký học phần HK1 năm 2026–2027 không?")
+        assertFalse(CampusRanking.compatibleSemester(query, "Kế hoạch ĐKHP HK2 năm học 2026–2027"))
+        assertTrue(CampusRanking.compatibleSemester(query, "Điều chỉnh đăng ký học phần học kỳ 1 năm học 2026–2027"))
+        assertTrue(CampusRanking.compatibleSemester(query, "Thông báo đăng ký học phần"))
+    }
+
+    @Test fun courseRegistrationQuestionKeepsDistinctDatedCohortInstructions() {
+        val notice = AssistantEvidence(
+            id = "amendment",
+            url = "https://portal.uit.edu.vn/bai-viet/test",
+            source = AnnouncementSource.PORTAL,
+            title = "Điều chỉnh lịch đăng ký học phần",
+            publishedDate = "2026-08-01",
+            fetchedAt = 1,
+            version = "fixture",
+            paragraphs = listOf(
+                "Việc điều chỉnh lịch đăng ký học phần áp dụng cho từng khóa.",
+                "Ngày 06/08/2026: Khóa tuyển năm 2023.",
+                "Ngày 07/08/2026: Khóa tuyển năm 2024.",
+                "Ngày 08/08/2026: Khóa tuyển năm 2025.",
+                "Đợt 2 – Đăng ký điều chỉnh ngày 12/08/2026."
+            )
+        )
+        val prompt = "Lịch đăng ký học phần HK1 có điều chỉnh không? Khóa của tôi theo lịch nào?"
+        val facts = CampusExcerpts.select(CampusVocabulary.query(prompt), listOf(notice), prompt)
+        AssistantRules.verify(facts, listOf(notice))
+        assertEquals(listOf(1, 2, 3, 4), facts.flatMap { it.references }.map { it.paragraph })
+    }
+
     @Test fun pinnedAndDisabledSourcesCannotBecomeGeneralSearch() = runTest {
         assertTrue(runCatching { turn("query", scope.copy(urls = setOf(notice.url))) }.isFailure)
         assertTrue(runCatching { turn("query", scope.copy(forum = AssistantForumScope(8))) }.isFailure)

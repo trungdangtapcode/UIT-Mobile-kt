@@ -226,6 +226,22 @@ payment date can still supply a quote and that a cutoff-only source
 produces an unknown result for payment timing. These excerpt checks do
 not independently verify a transfer date or present-day eligibility.
 
+U05 and U06 reproduced two public retrieval misses. The production Portal
+adapter now searches the verified public announcement listing with `q`
+using a compiled campus phrase. Filtered pagination stays inside the
+existing search budget. It forwards no question text, identifier or
+session. A title that names a conflicting semester cannot answer an
+explicit semester query, even within the same academic year. For
+registration questions that ask about a cohort, the excerpt selector
+includes dated cohort and adjustment rows from the retrieved source.
+
+The anonymous rerun cited the [Portal scholarship registration notice](https://portal.uit.edu.vn/bai-viet/thong-bao-danh-sach-dang-ky-hoc-bong-kkht-hk1-2026-2027-va-hoc-bong-ngoai-ngan-sach-hk1-2026-2027)
+for U05 and the [second HK1 registration amendment](https://portal.uit.edu.vn/bai-viet/thong-bao-dieu-chinh-thoi-gian-dang-ky-hoc-phan-hoc-ky-1-nam-hoc-2026-2027-lan-2)
+for U06, with two and five citation references respectively. This
+exercises the evidence path. Individual eligibility, applicability to
+a specific student's cohort and generation through a live model remain
+separate acceptance checks.
+
 The configured live model check returned HTTP 401 `expired_secret_key`
 before a usable answer. A valid provider connection is still needed for the
 model-answer gate. These checks also leave the full manual question matrix

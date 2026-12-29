@@ -22,6 +22,8 @@ internal object CampusExcerpts {
         val accountContext = wants("ngan hang", "tai khoan", "pvcombank", "bank", "account")
         val branchException = accountContext && asksNow("chi nhanh khac", "another branch", "different branch", "other branch")
         val accountIdentifier = accountContext && asksNow("so dien thoai", "so tai khoan goc", "tai khoan goc", "phone number", "account alias", "original account number")
+        val paymentTiming = asksNow("khi nao", "bao gio", "ngay nao", "when", "payment date") &&
+            asksNow("tien hoc bong", "nhan tien", "chi tra hoc bong", "scholarship arrive", "scholarship be paid", "scholarship payment")
         val terms = PassageTokens.read(query.expanded).filterNot { it in stop || it.length < 2 }.toSet()
         val used = mutableSetOf<String>()
         val facts = mutableListOf<AssistantFact>()
@@ -34,6 +36,11 @@ internal object CampusExcerpts {
             }
             val eligible = rows.filter { it.raw.trim().length >= 8 && it.text.length >= 6 }
             val selected = linkedSetOf<Passage>()
+            if (paymentTiming) {
+                // Account-update deadlines do not establish when a grant is paid.
+                eligible.filter(::describesPaymentTiming).maxByOrNull { it.relevance }?.let { addFact(facts, used, item, it) }
+                continue
+            }
             // Preserve the specific exception in a follow-up even when an older notice
             // recommending a branch shares more general bank terms with the conversation.
             if (branchException) {
@@ -83,11 +90,24 @@ internal object CampusExcerpts {
             }
             for (passage in selected.take(if (order == 0) 6 else 2)) {
                 if (facts.size >= 10) break
-                val quote = passage.raw.take(550).trimEnd { it.isWhitespace() || it.isHighSurrogate() }.trimStart()
-                if (quote.length < 8 || !used.add(AssistantRules.normalize(quote))) continue
-                facts += AssistantFact(AssistantFactKind.FACT, quote, listOf(AssistantReference(item.id, passage.index, quote)))
+                addFact(facts, used, item, passage)
             }
         }
         return facts.ifEmpty { listOf(AssistantFact(AssistantFactKind.UNKNOWN, "No verifiable source excerpt.")) }
+    }
+
+    private fun describesPaymentTiming(row: Passage): Boolean {
+        val payment = row.has("nhan duoc tien hoc bong", "nhan tien hoc bong", "chi tra hoc bong", "scholarship payment", "scholarship will be paid")
+        if (!payment) return false
+        if (row.has("chua co thong tin", "chua cong bo", "chua xac dinh", "chua co lich", "not yet announced", "not yet confirmed", "no confirmed date")) return true
+        return date.containsMatchIn(row.raw) &&
+            row.has("ngay chi tra", "chi tra hoc bong vao", "nhan tien hoc bong vao", "payment date", "scholarship will be paid on") &&
+            !row.has("han cap nhat", "thoi han cap nhat", "account update deadline")
+    }
+
+    private fun addFact(facts: MutableList<AssistantFact>, used: MutableSet<String>, item: AssistantEvidence, passage: Passage) {
+        val quote = passage.raw.take(550).trimEnd { it.isWhitespace() || it.isHighSurrogate() }.trimStart()
+        if (quote.length < 8 || !used.add(AssistantRules.normalize(quote))) return
+        facts += AssistantFact(AssistantFactKind.FACT, quote, listOf(AssistantReference(item.id, passage.index, quote)))
     }
 }

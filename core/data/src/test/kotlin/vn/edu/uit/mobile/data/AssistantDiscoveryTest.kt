@@ -120,6 +120,32 @@ class AssistantDiscoveryTest {
         AssistantRules.verify(aliasFacts, listOf(item))
     }
 
+    @Test fun scholarshipPaymentQuestionCitesAnExplicitUnknownInsteadOfAnUpdateCutoff() {
+        val notice = AssistantEvidence(
+            id = "bank",
+            url = "https://ctsv.uit.edu.vn/bai-viet/test",
+            source = AnnouncementSource.CTSV,
+            title = "Thông tin nhận học bổng",
+            publishedDate = "2026-11-05",
+            fetchedAt = 1,
+            version = "fixture",
+            paragraphs = listOf(
+                "Cập nhật tài khoản trước 08:00 ngày 09/11/2026.",
+                "Trường chưa công bố ngày sinh viên nhận tiền học bổng."
+            )
+        )
+        val prompt = "Vậy khi nào tiền học bổng về?"
+        val query = CampusVocabulary.query(prompt, "Hạn cập nhật tài khoản học bổng là khi nào?")
+        val facts = CampusExcerpts.select(query, listOf(notice), prompt)
+        AssistantRules.verify(facts, listOf(notice))
+        assertEquals(listOf(1), facts.flatMap { it.references }.map { it.paragraph })
+        val noPayment = CampusExcerpts.select(query, listOf(notice.copy(paragraphs = notice.paragraphs.take(1))), prompt)
+        assertEquals(AssistantFactKind.UNKNOWN, noPayment.single().kind)
+        val dated = notice.copy(paragraphs = listOf(notice.paragraphs.first(), "Trường chi trả học bổng vào ngày 25/11/2026."))
+        val datedFacts = CampusExcerpts.select(query, listOf(dated), prompt)
+        assertEquals(listOf(1), datedFacts.flatMap { it.references }.map { it.paragraph })
+    }
+
     @Test fun pinnedAndDisabledSourcesCannotBecomeGeneralSearch() = runTest {
         assertTrue(runCatching { turn("query", scope.copy(urls = setOf(notice.url))) }.isFailure)
         assertTrue(runCatching { turn("query", scope.copy(forum = AssistantForumScope(8))) }.isFailure)

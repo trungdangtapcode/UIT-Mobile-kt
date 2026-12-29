@@ -176,6 +176,27 @@ class AssistantDiscoveryTest {
         assertEquals(listOf(1, 2, 3, 4), facts.flatMap { it.references }.map { it.paragraph })
     }
 
+    @Test fun stillOpenQuestionReturnsTheDatedRegistrationWindow() {
+        val notice = AssistantEvidence(
+            id = "health",
+            url = "https://portal.uit.edu.vn/bai-viet/test",
+            source = AnnouncementSource.PORTAL,
+            title = "Thông báo khám sức khỏe",
+            publishedDate = "2026-10-10",
+            fetchedAt = 1,
+            version = "fixture",
+            paragraphs = listOf(
+                "Sinh viên đăng ký khám sức khỏe trên cổng thông tin.",
+                "Thời gian mở cổng đăng ký đến ngày 15/10/2026.",
+                "Thời gian khám từ ngày 21/10/2026."
+            )
+        )
+        val prompt = "Bây giờ tôi còn đăng ký khám sức khỏe được không?"
+        val facts = CampusExcerpts.select(CampusVocabulary.query(prompt), listOf(notice), prompt)
+        AssistantRules.verify(facts, listOf(notice))
+        assertEquals(listOf(1), facts.flatMap { it.references }.map { it.paragraph })
+    }
+
     @Test fun pinnedAndDisabledSourcesCannotBecomeGeneralSearch() = runTest {
         assertTrue(runCatching { turn("query", scope.copy(urls = setOf(notice.url))) }.isFailure)
         assertTrue(runCatching { turn("query", scope.copy(forum = AssistantForumScope(8))) }.isFailure)

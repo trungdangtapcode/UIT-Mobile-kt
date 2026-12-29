@@ -26,6 +26,7 @@ internal object CampusExcerpts {
             asksNow("tien hoc bong", "nhan tien", "chi tra hoc bong", "scholarship arrive", "scholarship be paid", "scholarship payment")
         val cohortSchedule = wants("dang ky hoc phan", "dkhp", "course registration") &&
             asksNow("khoa cua toi", "khoa nao", "theo khoa", "khoa tuyen", "cohort")
+        val registrationAvailability = asksNow("con dang ky", "con kip dang ky", "con mo dang ky", "can i still register", "is registration still open")
         val terms = PassageTokens.read(query.expanded).filterNot { it in stop || it.length < 2 }.toSet()
         val used = mutableSetOf<String>()
         val facts = mutableListOf<AssistantFact>()
@@ -58,6 +59,10 @@ internal object CampusExcerpts {
                     date.containsMatchIn(row.raw) &&
                         row.has("khoa", "khoa tuyen", "cohort", "dot 2", "dang ky dieu chinh")
                 }.take(4).forEach(selected::add)
+            }
+            if (registrationAvailability) {
+                eligible.filter { date.containsMatchIn(it.raw) && it.has("mo cong dang ky", "thoi han dang ky", "han dang ky", "han chot dang ky", "registration deadline", "registration closes") }
+                    .maxByOrNull { it.relevance }?.let(selected::add)
             }
             if (whenRequested) {
                 eligible.filter { date.containsMatchIn(it.raw) || hour.containsMatchIn(it.raw) }

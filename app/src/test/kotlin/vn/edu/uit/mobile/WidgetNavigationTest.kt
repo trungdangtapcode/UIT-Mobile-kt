@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.map
 import org.junit.*
 import org.junit.Assert.*
 import org.junit.runner.RunWith
+import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
@@ -62,7 +63,9 @@ class WidgetNavigationTest {
         // Assertions name English interface text, so pin the language before the Activity starts.
         LanguagePreference.write(ApplicationProvider.getApplicationContext(), AppLanguage.ENGLISH)
         startKoin {
+            androidContext(ApplicationProvider.getApplicationContext())
             modules(
+                workspaceModule(),
                 module {
                     single<PortalRepository> { repository }
                     single<AnnouncementRepository> {

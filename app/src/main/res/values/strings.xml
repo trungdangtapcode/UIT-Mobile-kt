@@ -23,4 +23,9 @@
     <string name="wd_close">Close</string>
     <string name="account_sheet_title">Accounts &amp; appearance</string>
     <string name="account_sheet_detail">Your connected portals and workspace preferences</string>
+    <string name="account_load_failed">Could not read saved accounts. Reopen the app and try again.</string>
+    <string name="account_save_failed">Could not save the sign-in session. Please try again.</string>
+    <string name="account_remove_failed">Could not finish removing local account data. Check your linked accounts.</string>
+    <string name="account_refresh_failed">Could not refresh your saved data. Please try again.</string>
+    <string name="notifications_denied">Notifications are off. You can still check deadlines in Inbox.</string>
 </resources>

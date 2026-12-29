@@ -13,6 +13,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.core.content.edit
 import androidx.core.os.BundleCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
@@ -109,19 +110,19 @@ class MainActivity : ComponentActivity() {
                         dynamic = dynamic,
                         onDark = {
                             dark = it
-                            preferences.edit().putBoolean("dark", it).apply()
+                            preferences.edit { putBoolean("dark", it) }
                             WidgetRuntime.requestRender(this)
                         },
                         onDynamic = {
                             dynamic = it
-                            preferences.edit().putBoolean("dynamic", it).apply()
+                            preferences.edit { putBoolean("dynamic", it) }
                             WidgetRuntime.requestRender(this)
                         },
                         language = language,
                         onLanguage = {
                             LanguagePreference.write(this, it)
                             WidgetRuntime.requestRender(this)
-                            recreate()
+                            if (Build.VERSION.SDK_INT < 33) recreate()
                         }
                     )
                 }

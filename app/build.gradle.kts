@@ -18,6 +18,10 @@ previewAppLinkHost?.let { host ->
 android {
     namespace = "vn.edu.uit.mobile"
     compileSdk = 36
+    androidResources {
+        generateLocaleConfig = true
+        localeFilters += listOf("en", "vi")
+    }
     defaultConfig {
         applicationId = "vn.edu.uit.mobile"
         minSdk = 26

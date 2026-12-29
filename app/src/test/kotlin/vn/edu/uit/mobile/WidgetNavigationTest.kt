@@ -297,7 +297,9 @@ class WidgetNavigationTest {
     }
 
     @Test fun reminderClosesAssistantAndAnnouncementsOnWarmDelivery() {
-        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val launcher = Intent.makeMainActivity(android.content.ComponentName(context, MainActivity::class.java))
+        val activity = Robolectric.buildActivity(MainActivity::class.java, Intent(launcher)).setup().visible()
         try {
             val reminder = reminderIntent()
             for ((button, tag) in listOf("Ask UIT Assistant" to "assistant-screen", "University announcements" to "announcements-list")) {
@@ -305,6 +307,7 @@ class WidgetNavigationTest {
                 compose.onNodeWithTag(tag).assertIsDisplayed()
                 activity.newIntent(Intent(reminder))
                 compose.onNodeWithTag(tag).assertDoesNotExist()
+                assertTrue("A warm reminder must preserve the launcher intent", launcher.filterEquals(activity.get().intent))
                 compose.onNodeWithText("Deadlines & inbox").assertIsDisplayed()
                 compose.onNodeWithText("Upcoming (", substring = true).assertIsSelected()
                 assertNull(activity.get().intent.data)

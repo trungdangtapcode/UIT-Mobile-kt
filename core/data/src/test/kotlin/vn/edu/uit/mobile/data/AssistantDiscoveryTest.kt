@@ -75,6 +75,128 @@ class AssistantDiscoveryTest {
         assertTrue(runCatching { AssistantCodec.decode(narrowed) }.isFailure)
     }
 
+    @Test fun studentCardParaphraseReturnsTheRequirementAlongsideTheLocation() {
+        val item = AssistantEvidence(
+            id = "gift",
+            url = "https://portal.uit.edu.vn/bai-viet/test",
+            source = AnnouncementSource.PORTAL,
+            title = "Nhận quà đầu năm học",
+            publishedDate = "2026-11-02",
+            fetchedAt = 1,
+            version = "fixture",
+            paragraphs = listOf("Nhận quà trước phòng A103.", "Sinh viên phải xuất trình thẻ sinh viên.")
+        )
+        for (prompt in listOf("Nhan qua o dau, can the SV khong?", "Nhận quà ở đâu, cần thẻ sinh viên không?", "Where do I collect my gift? Do I need a student card?")) {
+            val facts = CampusExcerpts.select(CampusVocabulary.query(prompt), listOf(item))
+            AssistantRules.verify(facts, listOf(item))
+            assertEquals(listOf(0, 1), facts.flatMap { it.references }.map { it.paragraph })
+        }
+    }
+
+    @Test fun bankFollowUpsPrioritizeTheRequestedDetailOverEarlierGeneralBankText() {
+        val item = AssistantEvidence(
+            id = "bank",
+            url = "https://ctsv.uit.edu.vn/bai-viet/test",
+            source = AnnouncementSource.CTSV,
+            title = "Thông tin ngân hàng nhận học bổng",
+            publishedDate = "2026-11-05",
+            fetchedAt = 1,
+            version = "fixture",
+            paragraphs = listOf(
+                "Ngân hàng chi trả học bổng theo thông báo.",
+                "Tài khoản mở ở chi nhánh khác vẫn dùng được.",
+                "Dùng số tài khoản gốc, không dùng số điện thoại định danh."
+            )
+        )
+        val first = "Ngân hàng nào nhận học bổng?"
+        val branch = "Vậy tài khoản ở chi nhánh khác dùng được không?"
+        val alias = "Vậy dùng số điện thoại được không?"
+        val branchQuery = CampusVocabulary.query(branch, first)
+        val branchFacts = CampusExcerpts.select(branchQuery, listOf(item), branch)
+        assertEquals(1, branchFacts.first().references.single().paragraph)
+        val aliasFacts = CampusExcerpts.select(CampusVocabulary.query(alias, branchQuery.text), listOf(item), alias)
+        assertEquals(2, aliasFacts.first().references.single().paragraph)
+        AssistantRules.verify(branchFacts, listOf(item))
+        AssistantRules.verify(aliasFacts, listOf(item))
+    }
+
+    @Test fun scholarshipPaymentQuestionCitesAnExplicitUnknownInsteadOfAnUpdateCutoff() {
+        val notice = AssistantEvidence(
+            id = "bank",
+            url = "https://ctsv.uit.edu.vn/bai-viet/test",
+            source = AnnouncementSource.CTSV,
+            title = "Thông tin nhận học bổng",
+            publishedDate = "2026-11-05",
+            fetchedAt = 1,
+            version = "fixture",
+            paragraphs = listOf(
+                "Cập nhật tài khoản trước 08:00 ngày 09/11/2026.",
+                "Trường chưa công bố ngày sinh viên nhận tiền học bổng."
+            )
+        )
+        val prompt = "Vậy khi nào tiền học bổng về?"
+        val query = CampusVocabulary.query(prompt, "Hạn cập nhật tài khoản học bổng là khi nào?")
+        val facts = CampusExcerpts.select(query, listOf(notice), prompt)
+        AssistantRules.verify(facts, listOf(notice))
+        assertEquals(listOf(1), facts.flatMap { it.references }.map { it.paragraph })
+        val noPayment = CampusExcerpts.select(query, listOf(notice.copy(paragraphs = notice.paragraphs.take(1))), prompt)
+        assertEquals(AssistantFactKind.UNKNOWN, noPayment.single().kind)
+        val dated = notice.copy(paragraphs = listOf(notice.paragraphs.first(), "Trường chi trả học bổng vào ngày 25/11/2026."))
+        val datedFacts = CampusExcerpts.select(query, listOf(dated), prompt)
+        assertEquals(listOf(1), datedFacts.flatMap { it.references }.map { it.paragraph })
+    }
+
+    @Test fun courseRegistrationRejectsTheOtherSemesterOfTheSameAcademicYear() {
+        val query = CampusVocabulary.query("Có đổi lịch đăng ký học phần HK1 năm 2026–2027 không?")
+        assertFalse(CampusRanking.compatibleSemester(query, "Kế hoạch ĐKHP HK2 năm học 2026–2027"))
+        assertTrue(CampusRanking.compatibleSemester(query, "Điều chỉnh đăng ký học phần học kỳ 1 năm học 2026–2027"))
+        assertTrue(CampusRanking.compatibleSemester(query, "Thông báo đăng ký học phần"))
+    }
+
+    @Test fun courseRegistrationQuestionKeepsDistinctDatedCohortInstructions() {
+        val notice = AssistantEvidence(
+            id = "amendment",
+            url = "https://portal.uit.edu.vn/bai-viet/test",
+            source = AnnouncementSource.PORTAL,
+            title = "Điều chỉnh lịch đăng ký học phần",
+            publishedDate = "2026-08-01",
+            fetchedAt = 1,
+            version = "fixture",
+            paragraphs = listOf(
+                "Việc điều chỉnh lịch đăng ký học phần áp dụng cho từng khóa.",
+                "Ngày 06/08/2026: Khóa tuyển năm 2023.",
+                "Ngày 07/08/2026: Khóa tuyển năm 2024.",
+                "Ngày 08/08/2026: Khóa tuyển năm 2025.",
+                "Đợt 2 – Đăng ký điều chỉnh ngày 12/08/2026."
+            )
+        )
+        val prompt = "Lịch đăng ký học phần HK1 có điều chỉnh không? Khóa của tôi theo lịch nào?"
+        val facts = CampusExcerpts.select(CampusVocabulary.query(prompt), listOf(notice), prompt)
+        AssistantRules.verify(facts, listOf(notice))
+        assertEquals(listOf(1, 2, 3, 4), facts.flatMap { it.references }.map { it.paragraph })
+    }
+
+    @Test fun stillOpenQuestionReturnsTheDatedRegistrationWindow() {
+        val notice = AssistantEvidence(
+            id = "health",
+            url = "https://portal.uit.edu.vn/bai-viet/test",
+            source = AnnouncementSource.PORTAL,
+            title = "Thông báo khám sức khỏe",
+            publishedDate = "2026-10-10",
+            fetchedAt = 1,
+            version = "fixture",
+            paragraphs = listOf(
+                "Sinh viên đăng ký khám sức khỏe trên cổng thông tin.",
+                "Thời gian mở cổng đăng ký đến ngày 15/10/2026.",
+                "Thời gian khám từ ngày 21/10/2026."
+            )
+        )
+        val prompt = "Bây giờ tôi còn đăng ký khám sức khỏe được không?"
+        val facts = CampusExcerpts.select(CampusVocabulary.query(prompt), listOf(notice), prompt)
+        AssistantRules.verify(facts, listOf(notice))
+        assertEquals(listOf(1), facts.flatMap { it.references }.map { it.paragraph })
+    }
+
     @Test fun pinnedAndDisabledSourcesCannotBecomeGeneralSearch() = runTest {
         assertTrue(runCatching { turn("query", scope.copy(urls = setOf(notice.url))) }.isFailure)
         assertTrue(runCatching { turn("query", scope.copy(forum = AssistantForumScope(8))) }.isFailure)

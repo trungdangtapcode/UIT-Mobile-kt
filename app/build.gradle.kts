@@ -18,19 +18,23 @@ previewAppLinkHost?.let { host ->
 android {
     namespace = "vn.edu.uit.mobile"
     compileSdk = 36
+    androidResources {
+        generateLocaleConfig = true
+        localeFilters += listOf("en", "vi")
+    }
     defaultConfig {
         applicationId = "vn.edu.uit.mobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.1.6"
+        versionCode = 9
+        versionName = "0.1.8"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "PREVIEW_APP_LINK_HOST", "\"\"")
     }
     if (previewInstall) {
         defaultConfig {
             applicationId = "vn.edu.uit.mobile.preview"
-            versionName = providers.gradleProperty("previewVersion").getOrElse("0.1.7-search-preview")
+            versionName = providers.gradleProperty("previewVersion").getOrElse("$versionName-preview")
             manifestPlaceholders["appLabel"] = "UIT Mobile Preview"
         }
     } else {

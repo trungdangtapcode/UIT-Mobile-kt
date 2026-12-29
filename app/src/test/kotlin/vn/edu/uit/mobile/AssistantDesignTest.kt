@@ -198,6 +198,20 @@ class AssistantDesignTest {
         assertFalse(sent)
     }
 
+    @Test fun aPrivateQuestionCannotFallBackToPublicSearchWhenPersonalDataIsUnavailable() {
+        val chat = workspace.copy(scope = AssistantScope(online = true, discoverForum = true), turns = emptyList())
+        compose.setContent {
+            AssistantContent(
+                state.copy(library = AssistantLibrary(listOf(chat)), selected = chat.id),
+                onAsk = { error("No public model request") },
+                onSearchOnly = { error("No public search request") }
+            )
+        }
+        compose.onNodeWithTag("assistant-question").performTextInput("What is my GPA?")
+        compose.onNodeWithTag("assistant-send").assertIsNotEnabled()
+        compose.onNodeWithTag("assistant-excerpts").assertDoesNotExist()
+    }
+
     @Test fun publicDiscoveryRequiresAnExplicitSelectionAndWorksWithoutAnAiKey() {
         var selection: AssistantScope? = null
         var question = ""

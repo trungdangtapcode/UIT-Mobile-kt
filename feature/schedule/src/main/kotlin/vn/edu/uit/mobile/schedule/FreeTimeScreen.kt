@@ -17,8 +17,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import kotlinx.datetime.*
 import vn.edu.uit.mobile.common.*
 import vn.edu.uit.mobile.designsystem.*
@@ -27,17 +25,35 @@ import vn.edu.uit.mobile.feature.schedule.R
 import vn.edu.uit.mobile.model.*
 
 @Composable
-fun FreeTimeContent(snapshot: PortalSnapshot, state: FreeTimeState, onBack: () -> Unit = {}, onDate: (String) -> Unit = {}, onStart: (String) -> Unit = {}, onEnd: (String) -> Unit = {}, onMinimum: (String) -> Unit = {}, onBuffer: (String) -> Unit = {}, onAdd: (String, String, String) -> String? = { _, _, _ -> null }, onRemove: (String) -> Unit = {}, onSaveBlocks: (() -> Unit)? = null) {
-    var adding by remember(state.session) { mutableStateOf(false) }
+fun FreeTimeContent(
+    snapshot: PortalSnapshot,
+    state: FreeTimeState,
+    onBack: () -> Unit = {},
+    onDate: (String) -> Unit = {},
+    onStart: (String) -> Unit = {},
+    onEnd: (String) -> Unit = {},
+    onMinimum: (String) -> Unit = {},
+    onBuffer: (String) -> Unit = {},
+    onSubmit: (PersonalBlockDraft) -> PlannerMessage? = { null },
+    onRemove: (String) -> Unit = {},
+    onSaveBlocks: () -> Unit = {}
+) {
+    var editor by remember(state.session) { mutableStateOf<PersonalBlockDraft?>(null) }
+    var confirmDiscard by remember(state.session) { mutableStateOf(false) }
+    fun leave() {
+        if (state.dirty) confirmDiscard = true else onBack()
+    }
     var selected by remember(state.session) { mutableStateOf<FreeTimeSlot?>(null) }
-    val calculation = remember(snapshot, state) { runCatching { FindFreeTimeUseCase()(snapshot, state.options(), state.personal) } }
+    val calculation = remember(snapshot, state) {
+        runCatching { FindFreeTimeUseCase()(snapshot, state.options(), state.personal) }
+    }
     val result = calculation.getOrNull()
     val hasUniversityCommitments = snapshot.timetable.isNotEmpty() || snapshot.events.isNotEmpty() || snapshot.exams.isNotEmpty() || snapshot.notices.any { it.type == ScheduleChangeType.MAKE_UP }
     LaunchedEffect(snapshot, state) { selected = null }
-    BackHandler(onBack = onBack)
+    BackHandler { if (!state.busy || !state.dirty) leave() }
     LazyColumn(Modifier.fillMaxSize().testTag("free-time-content"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
-            TextButton(onBack, shape = TechnicalShapes.Control) {
+            TextButton(::leave, enabled = !state.busy || !state.dirty, shape = TechnicalShapes.Control) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, null)
                 Text(stringResource(R.string.ft_back))
             }
@@ -60,33 +76,42 @@ fun FreeTimeContent(snapshot: PortalSnapshot, state: FreeTimeState, onBack: () -
         }
         item {
             SectionHeading(stringResource(R.string.ft_blocks_title), stringResource(R.string.ft_blocks_hint))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { adding = true }, enabled = state.personal.size < 10, shape = TechnicalShapes.Control) {
-                    Icon(Icons.Outlined.Add, null)
-                    Text(stringResource(R.string.ft_add_block))
-                }
-                if (state.canSaveOnDevice && onSaveBlocks != null) {
-                    OutlinedButton(onClick = onSaveBlocks, enabled = state.dirty, shape = TechnicalShapes.Control) {
-                        Text(stringResource(if (state.dirty) R.string.ft_save_blocks else R.string.ft_saved_blocks))
+            if (state.busy) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { editor = PersonalBlockDraft(state.date) },
+                        enabled = state.personal.size < PersonalTimeBlock.MAX_COUNT,
+                        shape = TechnicalShapes.Control
+                    ) {
+                        Icon(Icons.Outlined.Add, null)
+                        Text(stringResource(R.string.ft_add_block))
+                    }
+                    if (state.canSaveOnDevice && state.dirty) {
+                        Button(onClick = onSaveBlocks, shape = TechnicalShapes.Control) {
+                            Text(stringResource(R.string.ft_save_blocks))
+                        }
                     }
                 }
             }
-        }
-        items(state.personal, key = { "personal:${it.id}" }) { entry ->
-            Panel(Modifier.fillMaxWidth()) {
-                Text(entry.title, style = MaterialTheme.typography.titleMedium)
-                Text("${dateText(entry.start)} · ${clockText(entry.start)}–${clockText(entry.end)}", style = MaterialTheme.typography.bodyMedium)
-                TextButton({ onRemove(entry.id) }, shape = TechnicalShapes.Control) { Text(stringResource(R.string.ft_remove_block)) }
+            state.message?.let { message ->
+                InlineNotice(stringResource(message.label), message != PlannerMessage.SAVED)
             }
         }
+        items(state.personal, key = { "personal:${it.id}" }) { entry ->
+            PersonalBlockRow(entry, enabled = !state.busy, onEdit = { editor = it }, onRemove = { onRemove(entry.id) })
+        }
         item {
-            if (!hasUniversityCommitments) InlineNotice(if (state.personal.isEmpty()) stringResource(R.string.ft_no_commit) else stringResource(R.string.ft_personal_only), true)
+            if (!hasUniversityCommitments) InlineNotice(if (state.personal.isEmpty()) stringResource(R.string.ft_no_commit) else stringResource(R.string.ft_personal_only))
             if (snapshot.updatedAt > 0) Text(stringResource(R.string.ft_snapshot, dateText(snapshot.updatedAt), clockText(snapshot.updatedAt)), style = MaterialTheme.typography.bodySmall)
             Text(stringResource(R.string.ft_cached_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            state.message?.let { InlineNotice(it) }
-            calculation.exceptionOrNull()?.let { InlineNotice(it.message ?: stringResource(R.string.ft_error), true) }
+            calculation.exceptionOrNull()?.let { error ->
+                val label = (error as? PlannerInputError)?.reason?.label ?: R.string.ft_error
+                InlineNotice(stringResource(label), true)
+            }
         }
-        if (result != null && (hasUniversityCommitments || state.personal.isNotEmpty())) {
+        if (!state.busy && result != null && (hasUniversityCommitments || state.personal.isNotEmpty())) {
             if (result.busy.any { it.unknownEnd }) item { InlineNotice(stringResource(R.string.ft_unknown_end), true) }
             item { SectionHeading(stringResource(R.string.ft_gaps, result.slots.size), stringResource(R.string.ft_gaps_hint)) }
             if (result.slots.isEmpty()) item { EmptyState(stringResource(R.string.ft_no_gaps_title), stringResource(R.string.ft_no_gaps_body)) }
@@ -102,7 +127,7 @@ fun FreeTimeContent(snapshot: PortalSnapshot, state: FreeTimeState, onBack: () -
             items(result.busy, key = { "busy:${it.key}:${it.start}:${it.end}" }) { block ->
                 Panel(Modifier.fillMaxWidth()) {
                     Text(block.title, style = MaterialTheme.typography.titleMedium)
-                    Text("${clockText(block.bufferedStart)}–${clockText(block.bufferedEnd)} · ${if (block.kind == "PERSONAL") stringResource(R.string.ft_personal_kind) else block.kind.lowercase().replaceFirstChar(Char::uppercase)}", style = MaterialTheme.typography.bodyMedium)
+                    Text("${clockText(block.bufferedStart)}–${clockText(block.bufferedEnd)} · ${block.scheduleKind?.let { scheduleLabel(it) } ?: stringResource(R.string.ft_personal_kind)}", style = MaterialTheme.typography.bodyMedium)
                     if (block.unknownEnd) Text(stringResource(R.string.ft_end_missing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
             }
@@ -112,7 +137,23 @@ fun FreeTimeContent(snapshot: PortalSnapshot, state: FreeTimeState, onBack: () -
             }
         }
     }
-    if (adding) PersonalBlockDialog(state.date, { adding = false }, onAdd)
+    editor?.let { PersonalBlockDialog(it, onClose = { editor = null }, onSubmit = onSubmit) }
+    if (confirmDiscard) {
+        AlertDialog(
+            shape = TechnicalShapes.Dialog,
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text(stringResource(R.string.ft_discard_question)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDiscard = false
+                    onBack()
+                }) { Text(stringResource(R.string.ft_discard)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(R.string.ft_cancel)) }
+            }
+        )
+    }
     val slot = selected?.takeIf { result?.slots?.contains(it) == true }
     if (slot != null && result != null) {
         val before = result.busy.filter { it.bufferedEnd <= slot.start }.maxByOrNull { it.bufferedEnd }
@@ -130,33 +171,4 @@ fun FreeTimeContent(snapshot: PortalSnapshot, state: FreeTimeState, onBack: () -
 
 @Composable private fun PlannerField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier, numeric: Boolean = false) {
     OutlinedTextField(value, onChange, modifier = modifier, label = { Text(label) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Ascii), shape = TechnicalShapes.Field)
-}
-
-@Composable private fun PersonalBlockDialog(date: String, onClose: () -> Unit, onAdd: (String, String, String) -> String?) {
-    var title by remember { mutableStateOf("") }
-    var start by remember { mutableStateOf("12:00") }
-    var end by remember { mutableStateOf("13:00") }
-    var error by remember { mutableStateOf<String?>(null) }
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.padding(16.dp).widthIn(max = 480.dp).fillMaxWidth().heightIn(max = 600.dp), shape = TechnicalShapes.Dialog, color = MaterialTheme.colorScheme.surface) {
-            Column(Modifier.padding(20.dp)) {
-                Text(stringResource(R.string.ft_dialog_title), style = MaterialTheme.typography.headlineSmall)
-                Spacer(Modifier.height(16.dp))
-                Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(R.string.ft_dialog_draft, date), style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(title, { title = it.take(80) }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ft_block_title)) }, singleLine = true, shape = TechnicalShapes.Field)
-                    OutlinedTextField(start, { start = it.take(5) }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ft_block_start)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii), shape = TechnicalShapes.Field)
-                    OutlinedTextField(end, { end = it.take(5) }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ft_block_end)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii), shape = TechnicalShapes.Field)
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClose, shape = TechnicalShapes.Control) { Text(stringResource(R.string.ft_cancel)) }
-                    TextButton({
-                        error = onAdd(title, start, end)
-                        if (error == null) onClose()
-                    }, enabled = title.isNotBlank(), shape = TechnicalShapes.Control) { Text(stringResource(R.string.ft_add_draft)) }
-                }
-            }
-        }
-    }
 }

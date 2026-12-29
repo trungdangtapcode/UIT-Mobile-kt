@@ -14,7 +14,7 @@ internal class AssistantDiscovery(
     private val repository: AnnouncementRepository,
     private val forum: AssistantForumSource,
     private val scope: AssistantScope,
-    question: String,
+    private val question: String,
     previous: String,
     private val guard: suspend () -> Unit,
     private val progress: (AssistantProgress) -> Unit,
@@ -140,7 +140,7 @@ internal class AssistantDiscovery(
             }
             val batch = pages[group to page] ?: request(group.label) {
                 check(enabled(group))
-                repository.discover(group, page, if (group == AnnouncementSource.CTSV) intent.terms else emptyList())
+                repository.discover(group, page, intent.terms)
             }?.also { pages[group to page] = it } ?: continue
             require(enabled(group))
             for (item in batch.items) {
@@ -172,9 +172,11 @@ internal class AssistantDiscovery(
         currentCoroutineContext().ensureActive()
         guard()
         val ranked = CampusRanking.rank(rankQuery, hits).filter { hit ->
-            val allowed = CampusRanking.compatibleTitle(rankQuery.academicYear, hit.title)
-            if (!allowed) yearMismatch = true
-            allowed
+            val yearMatches = CampusRanking.compatibleTitle(rankQuery.academicYear, hit.title)
+            val semesterMatches = CampusRanking.compatibleSemester(rankQuery, hit.title)
+            if (!yearMatches) yearMismatch = true
+            if (!semesterMatches) truncated = true
+            yearMatches && semesterMatches
         }
         if (ranked.size > 10) truncated = true
         val visible = ranked.take(10)
@@ -282,7 +284,7 @@ internal class AssistantDiscovery(
     private fun excerpts(): List<AssistantFact> {
         val current = relevantEvidence()
         if (current.size < evidence.size) truncated = true
-        return CampusExcerpts.select(intent, current)
+        return CampusExcerpts.select(intent, current, question)
     }
 
     suspend fun call(name: String, arguments: JsonObject): Pair<String, Int> {

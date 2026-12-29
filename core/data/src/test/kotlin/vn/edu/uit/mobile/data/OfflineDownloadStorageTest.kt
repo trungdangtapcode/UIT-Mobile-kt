@@ -65,6 +65,16 @@ class OfflineDownloadStorageTest {
         assertTrue(store.load(setOf("a", "b")).isEmpty())
     }
 
+    @Test fun invalidPersonalBlockWritesPreserveThePreviousVersion() {
+        val storage = PrivateFreeTimeBlockStorage(Journal())
+        val block = PersonalTimeBlock("id", "Review", 1000L, 2000L)
+        storage.save(emptySet(), listOf(block))
+        for (bad in listOf(listOf(block, block), listOf(block.copy(end = 999L)), listOf(block.copy(title = "")))) {
+            assertTrue(runCatching { storage.save(emptySet(), bad) }.isFailure)
+            assertEquals(listOf(block), storage.loadStrict(emptySet()))
+        }
+    }
+
     @Test fun backgroundQueueRunnerDownloadsQueuedItemsAndHonorsWifiGating() = runTest {
         val store = PrivateOfflineDownloadStorage(folder.root, Journal())
         val item = OfflineDownloadItem(OfflineDownloadSpec(course, "section:1", "Week 1", file), OfflineDownloadStatus.QUEUED)

@@ -31,8 +31,17 @@ internal object PortalFlightReader {
             val colon = delimiter(':'.code.toByte())
             if (colon == stream.size) break
             val id = stream.copyOfRange(cursor, colon).toString(Charsets.UTF_8)
-            if (!id.matches(Regex("[0-9a-f]+"))) throw InvalidResponseException("Invalid Portal data record")
             cursor = colon + 1
+            // React can emit unnumbered resource hints such as :HL and :HC.
+            // These describe browser resources and cannot supply a profile value.
+            if (id.isEmpty() &&
+                stream.getOrNull(cursor) == 'H'.code.toByte() &&
+                stream.getOrNull(cursor + 1)?.toInt() in 'A'.code..'Z'.code
+            ) {
+                cursor = delimiter('\n'.code.toByte()) + 1
+                continue
+            }
+            if (!id.matches(Regex("[0-9a-f]+"))) throw InvalidResponseException("Invalid Portal data record")
             if (cursor < stream.size && stream[cursor] == 'T'.code.toByte()) {
                 cursor++
                 val comma = delimiter(','.code.toByte())

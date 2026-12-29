@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.map
 import org.junit.*
 import org.junit.Assert.*
 import org.junit.runner.RunWith
+import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
@@ -62,7 +63,9 @@ class WidgetNavigationTest {
         // Assertions name English interface text, so pin the language before the Activity starts.
         LanguagePreference.write(ApplicationProvider.getApplicationContext(), AppLanguage.ENGLISH)
         startKoin {
+            androidContext(ApplicationProvider.getApplicationContext())
             modules(
+                workspaceModule(),
                 module {
                     single<PortalRepository> { repository }
                     single<AnnouncementRepository> {
@@ -294,7 +297,9 @@ class WidgetNavigationTest {
     }
 
     @Test fun reminderClosesAssistantAndAnnouncementsOnWarmDelivery() {
-        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val launcher = Intent.makeMainActivity(android.content.ComponentName(context, MainActivity::class.java))
+        val activity = Robolectric.buildActivity(MainActivity::class.java, Intent(launcher)).setup().visible()
         try {
             val reminder = reminderIntent()
             for ((button, tag) in listOf("Ask UIT Assistant" to "assistant-screen", "University announcements" to "announcements-list")) {
@@ -302,6 +307,7 @@ class WidgetNavigationTest {
                 compose.onNodeWithTag(tag).assertIsDisplayed()
                 activity.newIntent(Intent(reminder))
                 compose.onNodeWithTag(tag).assertDoesNotExist()
+                assertTrue("A warm reminder must preserve the launcher intent", launcher.filterEquals(activity.get().intent))
                 compose.onNodeWithText("Deadlines & inbox").assertIsDisplayed()
                 compose.onNodeWithText("Upcoming (", substring = true).assertIsSelected()
                 assertNull(activity.get().intent.data)
@@ -392,6 +398,20 @@ class WidgetNavigationTest {
             activity.newIntent(WidgetRoute("schedule", "2026-10-27").intent(context))
             compose.onNodeWithContentDescription("Show schedule for 2026-10-27").assertIsSelected()
             compose.onNodeWithText("Share PNG").assertDoesNotExist()
+        } finally {
+            activity.pause().stop().destroy()
+        }
+    }
+
+    @Test fun scheduleWidgetCanFocusAnotherDayWhilePersonalPlanningIsOpen() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val activity = Robolectric.buildActivity(MainActivity::class.java, WidgetRoute("schedule", "2026-10-26").intent(context)).setup().visible()
+        try {
+            compose.onNodeWithText("Find free time").performScrollTo().performClick()
+            compose.onNodeWithTag("free-time-content").assertExists()
+            activity.newIntent(WidgetRoute("schedule", "2026-10-27").intent(context))
+            compose.onNodeWithContentDescription("Show schedule for 2026-10-27").assertIsSelected()
+            compose.onNodeWithTag("free-time-content").assertDoesNotExist()
         } finally {
             activity.pause().stop().destroy()
         }

@@ -55,4 +55,11 @@
     <string name="transcript_summary_only">Portal returned only a GPA summary. Refresh for semester details.</string>
     <string name="transcript_older_rows">Portal updated the summary only. Semester details were saved on %1$s at %2$s.</string>
     <string name="transcript_undated_rows">Portal updated the summary only. The saved semester details have no verified timestamp.</string>
+    <string name="error_expired">Your UIT session expired. Sign in again in Accounts.</string>
+    <string name="error_offline">You are offline. You can still use saved data.</string>
+    <string name="error_response">Could not read the response from %1$s. Try refreshing later.</string>
+    <string name="error_service">%1$s is temporarily unavailable. Try refreshing later.</string>
+    <string name="service_moodle">Moodle</string>
+    <string name="service_daa">DAA</string>
+    <string name="service_portal">UIT Portal</string>
 </resources>

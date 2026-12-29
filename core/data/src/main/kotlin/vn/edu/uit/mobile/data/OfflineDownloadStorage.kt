@@ -67,7 +67,6 @@ internal fun writeMaterialChecksum(file: File, checksum: String) {
     }
 }
 fun createOfflineDownloadStorage(context: Context): OfflineDownloadStorage = PrivateOfflineDownloadStorage(File(context.applicationContext.filesDir, "materials"), StudyPrivateStorage(context, "offline_downloads", "uit.offline.downloads.v1"))
-fun createFreeTimeBlockStorage(context: Context): FreeTimeBlockStorage = PrivateFreeTimeBlockStorage(StudyPrivateStorage(context, "free_time_blocks", "uit.freetime.blocks.v1"))
 fun createOfflineCourseSourceLoader(storage: OfflineDownloadStorage): OfflineCourseSourceLoader = OfflineCourseSourceLoader { course, sections, assignments ->
     withContext(Dispatchers.IO) {
         val files = buildList {
@@ -214,68 +213,6 @@ private fun decodePdfHex(hex: String): String {
         String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE)
     } else {
         bytes.toString(Charsets.ISO_8859_1)
-    }
-}
-
-class PrivateFreeTimeBlockStorage(private val storage: StudyStorage) : FreeTimeBlockStorage {
-    private fun keyFor(accountIds: Set<String>): String {
-        val canonical = accountIds.filter(String::isNotBlank).sorted().joinToString("\n")
-        val suffix = if (canonical.isEmpty()) "local" else MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
-        return "free-time-blocks-v1:$suffix"
-    }
-    override fun load(accountIds: Set<String>): List<PersonalTimeBlock> = runCatching {
-        elements(accountIds)?.take(10)?.mapNotNull { runCatching { block(it) }.getOrNull() }?.distinctBy { it.id }.orEmpty()
-    }.getOrDefault(emptyList())
-    private fun elements(accountIds: Set<String>): JsonArray? {
-        val raw = storage.read(keyFor(accountIds)) ?: return null
-        require(raw.length <= 64_000)
-        val root = Json.parseToJsonElement(raw).jsonObject
-        require(root.getValue("version").jsonPrimitive.int == 1)
-        return root.getValue("blocks").jsonArray
-    }
-    override fun loadStrict(accountIds: Set<String>): List<PersonalTimeBlock> {
-        val values = elements(accountIds) ?: return emptyList()
-        require(values.size <= 10)
-        return values.map(::block).also { require(it.map { block -> block.id }.distinct().size == it.size) }
-    }
-    private fun block(element: JsonElement): PersonalTimeBlock {
-        val obj = element.jsonObject
-        val id = obj.getValue("id").jsonPrimitive.content.trim()
-        val title = obj.getValue("title").jsonPrimitive.content.trim()
-        val start = obj.getValue("start").jsonPrimitive.long
-        val end = obj.getValue("end").jsonPrimitive.long
-        require(id.length in 1..128 && title.length in 1..80 && start < end)
-        return PersonalTimeBlock(id, title, start, end)
-    }
-
-    override fun save(accountIds: Set<String>, blocks: List<PersonalTimeBlock>) {
-        val key = keyFor(accountIds)
-        val valid = blocks.filter { it.id.isNotBlank() && it.title.isNotBlank() && it.title.length <= 80 && it.start < it.end }.distinctBy { it.id }.take(10)
-        if (valid.isEmpty()) {
-            storage.remove(key)
-            return
-        }
-        val payload = buildJsonObject {
-            put("version", 1)
-            put(
-                "blocks",
-                JsonArray(
-                    valid.map { block ->
-                        buildJsonObject {
-                            put("id", block.id)
-                            put("title", block.title)
-                            put("start", block.start)
-                            put("end", block.end)
-                        }
-                    }
-                )
-            )
-        }
-        storage.write(key, payload.toString())
-    }
-
-    override fun clear(accountIds: Set<String>) {
-        storage.remove(keyFor(accountIds))
     }
 }
 

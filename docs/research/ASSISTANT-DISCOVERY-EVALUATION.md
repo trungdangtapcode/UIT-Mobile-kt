@@ -215,6 +215,17 @@ eligibility. The public Portal health notice also explicitly links to the
 same official appointment route that the app offers when a personal read
 is unavailable. No authenticated appointment access is claimed.
 
+The same public conversation subsequently passed B05, B06 and B08 at
+the excerpt level. B05 surfaced the exact account-update cutoff and B08
+surfaced the instruction that enrolling in fee benefits is separate.
+B06 originally surfaced the account-update cutoff in response to a
+payment-date question. It now quotes the notice's statement that the
+payment timing was unknown and omits the unrelated cutoff. A synthetic
+regression also checks that a source with an explicitly announced
+payment date can still supply a quote and that a cutoff-only source
+produces an unknown result for payment timing. These excerpt checks do
+not independently verify a transfer date or present-day eligibility.
+
 The configured live model check returned HTTP 401 `expired_secret_key`
 before a usable answer. A valid provider connection is still needed for the
 model-answer gate. These checks also leave the full manual question matrix

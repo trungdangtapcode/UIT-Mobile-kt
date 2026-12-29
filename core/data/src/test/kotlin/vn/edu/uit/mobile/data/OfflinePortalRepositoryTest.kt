@@ -297,6 +297,24 @@ class OfflinePortalRepositoryTest {
         assertEquals(PortalSnapshot(), cached.read("one"))
     }
 
+    @Test fun failedAccountCleanupStillVisitsEveryPrivateStore() {
+        val cleared = mutableListOf<String>()
+        fun store(name: String, fail: Boolean) = object : StudyStorage {
+            override fun read(key: String): String? = null
+            override fun write(key: String, value: String) = error("Unexpected write")
+            override fun remove(key: String) = error("Unexpected key")
+            override fun removeAccount(accountId: String) {
+                cleared += "$name/$accountId"
+                check(!fail) { name }
+            }
+        }
+        val stores = listOf(store("first", true), store("second", true), store("third", false))
+        val failure = runCatching { clearAccountData("one", stores) }.exceptionOrNull()
+        assertEquals(listOf("first/one", "second/one", "third/one"), cleared)
+        assertEquals("first", failure?.message)
+        assertEquals("second", failure?.suppressed?.single()?.message)
+    }
+
     @Test fun removingAccountDropsCachedData() = runTest {
         val sessions = Sessions(listOf(session))
         val store = Store(PortalSnapshot(courses = listOf(Course(42, "one", "A", "Cached"))))

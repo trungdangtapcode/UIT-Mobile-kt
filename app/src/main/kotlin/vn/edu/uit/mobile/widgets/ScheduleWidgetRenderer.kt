@@ -8,6 +8,8 @@ import android.graphics.Path
 import android.view.View
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.createBitmap
+import java.time.format.DateTimeFormatter
 import kotlinx.datetime.*
 import vn.edu.uit.mobile.R
 import vn.edu.uit.mobile.common.*
@@ -21,14 +23,18 @@ enum class ScheduleWidgetKind { NEXT, TODAY }
 object ScheduleWidgetRenderer {
     fun render(context: Context, kind: ScheduleWidgetKind, state: ScheduleWidgetState, width: Int, height: Int, now: Long): RemoteViews {
         val preferences = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
-        val localized = context.withAppLanguage(LanguagePreference.read(context))
+        val language = LanguagePreference.read(context)
+        val localized = context.withAppLanguage(language)
         val colors = uitColorScheme(context, preferences.getBoolean("dark", true), preferences.getBoolean("dynamic", true))
         val views = RemoteViews(context.packageName, if (kind == ScheduleWidgetKind.NEXT) R.layout.widget_next else R.layout.widget_today)
         val ink = colors.onSurface.toArgb()
         val muted = colors.onSurfaceVariant.toArgb()
         val accent = colors.primary.toArgb()
         views.setImageViewBitmap(android.R.id.background, frame(width, height, colors.surface.toArgb(), colors.outline.toArgb()))
-        views.setTextViewText(R.id.widget_date, "${state.date.dayOfWeek.name.take(3).lowercase().replaceFirstChar(Char::uppercase)} ${state.date.dayOfMonth}")
+        val heading = if (kind == ScheduleWidgetKind.NEXT) R.string.widget_next_heading else R.string.widget_today_heading
+        views.setTextViewText(R.id.widget_heading, localized.getString(heading))
+        val day = DateTimeFormatter.ofPattern("EEE d", language.locale).format(state.date.toJavaLocalDate())
+        views.setTextViewText(R.id.widget_date, day)
         views.setTextColor(R.id.widget_date, muted)
         views.setTextColor(R.id.widget_heading, accent)
         views.setTextColor(R.id.widget_saved, muted)
@@ -90,28 +96,31 @@ object ScheduleWidgetRenderer {
                 views.setTextViewText(
                     title,
                     when {
-                        !state.connected -> "Sign in with UIT SSO"
-                        state.updatedAt == 0L -> "Open UIT Mobile to sync"
-                        else -> "No upcoming classes"
+                        !state.connected -> localized.getString(R.string.widget_sign_in)
+                        state.updatedAt == 0L -> localized.getString(R.string.widget_open_sync)
+                        else -> localized.getString(R.string.widget_no_classes)
                     }
                 )
-                views.setTextViewText(room, if (!state.connected || state.updatedAt == 0L) "Tap to open UIT Mobile" else "No meetings found in the next 14 days")
+                views.setTextViewText(room, if (!state.connected || state.updatedAt == 0L) localized.getString(R.string.widget_tap) else localized.getString(R.string.widget_no_meetings))
                 views.setOnClickPendingIntent(row, root)
             }
         }
         val deadline = state.deadline
-        val emptyDeadline = when {
-            !state.connected -> "Sign in to load deadlines"
-            state.updatedAt == 0L -> "Sync to load deadlines"
-            else -> "No pending deadlines in saved data"
-        }
+        val emptyDeadline = localized.getString(
+            when {
+                !state.connected -> R.string.widget_login_deadlines
+                state.updatedAt == 0L -> R.string.widget_sync_deadlines
+                else -> R.string.widget_no_deadlines
+            }
+        )
         val deadlineTime = deadline?.let {
             when {
-                it.start < now -> "Overdue"
-                dateText(it.start) == state.date.toString() -> "Due ${clockText(it.start)}"
-                else -> "Due ${dateText(it.start).takeLast(5)} ${clockText(it.start)}"
+                it.start < now -> localized.getString(R.string.widget_overdue)
+                dateText(it.start) == state.date.toString() -> localized.getString(R.string.widget_due, clockText(it.start))
+                else -> localized.getString(R.string.widget_due_dated, dateText(it.start).takeLast(5), clockText(it.start))
             }
         }
+        val checkStatus = if (deadline?.needsAction == false) localized.getString(R.string.widget_check_status) else null
         val deadlineRoute = when {
             !state.connected -> WidgetRoute("profile")
             deadline?.key?.startsWith("assignment:") == true -> WidgetRoute("schedule", dateText(deadline.start))
@@ -121,13 +130,15 @@ object ScheduleWidgetRenderer {
         if (kind == ScheduleWidgetKind.NEXT) {
             views.setViewVisibility(R.id.widget_compact_deadline, if (height < 144 * scale) View.GONE else View.VISIBLE)
             views.setTextColor(R.id.widget_compact_deadline, muted)
-            views.setTextViewText(R.id.widget_compact_deadline, if (deadline == null) emptyDeadline else "${if (deadline.needsAction) "" else "Check status · "}$deadlineTime · ${deadline.title}")
+            val label = if (deadline == null) emptyDeadline else listOfNotNull(checkStatus, deadlineTime, deadline.title).joinToString(" · ")
+            views.setTextViewText(R.id.widget_compact_deadline, label)
             views.setOnClickPendingIntent(R.id.widget_compact_deadline, deadlineRoute)
         } else {
             views.setTextColor(R.id.widget_deadline_meta, accent)
             views.setTextColor(R.id.widget_deadline_title, ink)
             views.setInt(R.id.widget_deadline_title, "setMaxLines", if (height < 230) 1 else 2)
-            views.setTextViewText(R.id.widget_deadline_meta, if (deadline == null) "Closest deadline" else "$deadlineTime${if (deadline.needsAction) "" else " · Check status"}")
+            val label = if (deadline == null) localized.getString(R.string.widget_deadline_heading) else listOfNotNull(deadlineTime, checkStatus).joinToString(" · ")
+            views.setTextViewText(R.id.widget_deadline_meta, label)
             views.setTextViewText(R.id.widget_deadline_title, deadline?.title ?: emptyDeadline)
             views.setOnClickPendingIntent(R.id.widget_deadline, deadlineRoute)
         }
@@ -143,7 +154,7 @@ object ScheduleWidgetRenderer {
     internal fun frame(width: Int, height: Int, fill: Int, outline: Int): Bitmap {
         val w = width.coerceIn(120, 800).toFloat()
         val h = height.coerceIn(80, 800).toFloat()
-        val bitmap = Bitmap.createBitmap(w.toInt(), h.toInt(), Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(w.toInt(), h.toInt())
         val path = Path().apply {
             moveTo(8f, 0.5f)
             lineTo(w - 8, 0.5f)

@@ -20,7 +20,7 @@ import vn.edu.uit.mobile.designsystem.TechnicalShapes
         val component = widgetComponents(context).single { it.second == kind }.first
         val accepted = AppWidgetManager.getInstance(context).requestPinAppWidget(component, null, null)
         if (!accepted) {
-            Toast.makeText(context, "Long-press your home screen and choose Widgets → UIT Mobile.", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, R.string.wd_manual, Toast.LENGTH_LONG).show()
         } else {
             onDismiss()
         }

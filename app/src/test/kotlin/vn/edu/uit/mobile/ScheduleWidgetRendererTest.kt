@@ -1,6 +1,8 @@
 package vn.edu.uit.mobile
 
 import android.app.Application
+import android.app.LocaleManager
+import android.os.LocaleList
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -23,6 +25,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import vn.edu.uit.mobile.common.*
+import vn.edu.uit.mobile.designsystem.AppLanguage
+import vn.edu.uit.mobile.designsystem.LanguagePreference
 import vn.edu.uit.mobile.domain.*
 import vn.edu.uit.mobile.model.*
 import vn.edu.uit.mobile.widgets.*
@@ -37,6 +41,28 @@ class ScheduleWidgetRendererTest {
 
     @Before fun preferences() {
         context.getSharedPreferences("appearance", Context.MODE_PRIVATE).edit().clear().putBoolean("dark", true).putBoolean("dynamic", false).putString("language", "en").commit()
+    }
+
+    @Test fun vietnameseWidgetsUseTheInAppLanguageEvenWhenTheLauncherIsEnglish() {
+        context.getSharedPreferences("appearance", Context.MODE_PRIVATE).edit().putString("language", "vi").commit()
+        val disconnected = BuildScheduleWidgetUseCase()(PortalSnapshot(), false, data.now)
+        val view = render(ScheduleWidgetKind.NEXT, disconnected, 360, 144, "widget-guest-vi-360")
+        assertEquals("Lớp tiếp theo", view.findViewById<TextView>(R.id.widget_heading).text)
+        assertEquals("Đăng nhập UIT SSO", view.findViewById<TextView>(R.id.widget_row_0_title).text)
+        assertEquals("Đăng nhập để xem hạn nộp", view.findViewById<TextView>(R.id.widget_compact_deadline).text)
+        assertFalse(allText(view).contains("Sign in"))
+    }
+
+    @Test
+    @Config(sdk = [35])
+    fun systemLanguageAndAppSettingSelectTheSameWidgetStrings() {
+        val manager = requireNotNull(context.getSystemService(LocaleManager::class.java))
+        manager.applicationLocales = LocaleList.forLanguageTags("vi")
+        assertEquals(AppLanguage.VIETNAMESE, LanguagePreference.read(context))
+        val view = render(ScheduleWidgetKind.TODAY, state, 390, 260, "widget-language-vi-390")
+        assertEquals("Hôm nay", view.findViewById<TextView>(R.id.widget_heading).text)
+        LanguagePreference.write(context, AppLanguage.ENGLISH)
+        assertEquals("en", manager.applicationLocales[0].language)
     }
 
     @Test fun compactWidgetUsesRealRemoteViewsAndOpensTheSelectedDate() {

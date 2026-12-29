@@ -8,6 +8,7 @@ Read the [Privacy Policy](https://trungdangtapcode.github.io/uit-mobile/privacy/
 [proposed Terms of Use](docs/TERMS-OF-USE.md).
 See [NOTICE](NOTICE) for third-party attributions and the
 [implementation plan](docs/plan/README.md) for the project's original design.
+For the course project, start with the [SE114 installation, demo and code walkthrough](docs/SE114.md).
 The [SE114 Deep Links seminar](docs/seminars/se114-deep-links/README.md)
 includes the slides, Beamer sources, teaching notes, and phone demonstration.
 
@@ -51,11 +52,11 @@ Five bottom destinations share a single-column phone layout: daily timetable and
 submissions, Day/Week/Month scheduling, course materials, deadlines/messages and
 academic records. Conversations open as a separate phone view with Back navigation.
 
-**UIT Forum** opens from Inbox as a dedicated anonymous native reader. Browse
-public categories, search to a matched reply, navigate long topics and retain
-local saves and reading positions with bounded offline cache. It is separate
-from Moodle discussions and does not use university sessions. See
-[Forum behavior, reading algorithm and limits](docs/FORUM.md).
+**UIT Forum** opens from Inbox. Browse public categories as a guest, search
+for a reply, navigate long topics and retain local saves and reading positions.
+The separate [Forum account](docs/FORUM-ACCOUNTS.md) controls member actions.
+Moodle and Portal sessions are not forwarded to Forum. See the
+[Forum reader](docs/FORUM.md) and [remaining parity checks](docs/research/UIT-FORUM-PARITY.md).
 
 Two home screen widgets show the next class or today's remaining classes and the
 closest deadline from saved data. Add them through **Account icon → Settings →

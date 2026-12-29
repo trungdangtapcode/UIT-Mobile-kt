@@ -90,7 +90,7 @@ class PrivacyPolicyDesignTest {
         }
         lateinit var vm: AccountsViewModel
         compose.runOnUiThread {
-            vm = AccountsViewModel(repository)
+            vm = AccountsViewModel(repository, vn.edu.uit.mobile.domain.FakePortalRepository())
             store.put("accounts", vm)
         }
         compose.setContent {

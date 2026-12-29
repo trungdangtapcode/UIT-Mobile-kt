@@ -10,7 +10,20 @@ import kotlinx.serialization.json.*
 import vn.edu.uit.mobile.domain.*
 import vn.edu.uit.mobile.model.*
 
-fun createPassageSearchRepository(context: Context, accounts: AccountRepository, snapshots: Flow<PortalSnapshot>, ai: StudyAiRepository): PassageSearchRepository = LocalPassageSearchRepository(StudyPrivateStorage(context, "course_passages", "uit.course.passages.v1"), accounts, snapshots, createPassageDocumentLoader(createOfflineDownloadStorage(context)), createOfflineDownloadStorage(context), ai)
+fun createPassageSearchRepository(
+    context: Context,
+    accounts: AccountRepository,
+    snapshots: Flow<PortalSnapshot>,
+    ai: StudyAiRepository,
+    downloads: OfflineDownloadStorage = createOfflineDownloadStorage(context)
+): PassageSearchRepository = LocalPassageSearchRepository(
+    StudyPrivateStorage(context, "course_passages", "uit.course.passages.v1"),
+    accounts,
+    snapshots,
+    createPassageDocumentLoader(downloads),
+    downloads,
+    ai
+)
 
 /** Derived account-owned index. No university networking, credentials or write capability. */
 class LocalPassageSearchRepository(private val storage: StudyStorage, private val accounts: AccountRepository, private val snapshots: Flow<PortalSnapshot>, private val loader: PassageDocumentLoader, private val downloads: OfflineDownloadStorage, private val ai: StudyAiRepository) : PassageSearchRepository {

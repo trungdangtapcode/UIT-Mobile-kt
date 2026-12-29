@@ -182,3 +182,34 @@ Run the focused permanent regressions locally with JDK 21 and the Android SDK.
   :app:testDebugUnitTest --tests '*StudentChat*Test' \
   --tests '*AssistantDesignTest' --tests '*WidgetNavigationTest'
 ```
+
+## Focused acceptance follow-up (2026-12-29 UTC)
+
+The Linux JVM used the production Portal transport and account-scoped reader
+for an owner-authorized read of the selected student's transcript. The
+reported cumulative and overall metrics, semester count and course-attempt
+count matched a separate authenticated Portal response. An offline re-read
+preserved the result and provenance. The same grades-only grant denied the
+timetable category. There were no university writes or provider calls in
+this check. No personal values, prompt history or session material are
+retained in this report.
+
+The anonymous public-source run passed U01, U03 and B01 with two valid cited
+sources each and no stale sources. An unaccented R05 gift question asking
+whether a student card was needed initially missed the card requirement.
+Recognizing explicit Vietnamese card names and the abbreviation `thẻ SV`
+now selects its supporting paragraph along with the location. The unaccented
+gift and scholarship-bank questions both passed the follow-up live search
+with two cited sources each. The selector regression covers Vietnamese,
+unaccented Vietnamese and English with synthetic paragraphs.
+
+The configured live model check returned HTTP 401 `expired_secret_key`
+before a usable answer. A valid provider connection is still needed for the
+model-answer gate. These checks also leave the full manual question matrix
+and the physical-phone UIT Assistant walkthrough open.
+
+The focused #104 host checks passed rapid date selection, widget date focus,
+and interrupted Forum return and focus restoration. They ran in Robolectric.
+Physical Android frame timing and TalkBack remain unverified. Follow the
+[phone motion procedure](../design/PHONE-MOTION.md) on a representative
+handset before closing #104.

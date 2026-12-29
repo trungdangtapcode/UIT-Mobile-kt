@@ -157,7 +157,8 @@ object AnnouncementParser {
             }?.text().orEmpty()
             OfficialAnnouncement(url, source, title.take(1000), date(rawDate), excerpt.take(2000), if (source == AnnouncementSource.PORTAL) row.select("span").map { it.text() }.filter { it.isNotBlank() }.take(15) else emptyList())
         }.distinctBy { it.url }.take(60)
-        if (portalTerm != null && items.isEmpty() &&
+        if (portalTerm != null &&
+            items.isEmpty() &&
             doc.selectFirst("form[action=/bai-viet] input[name=category][value=thong-bao]") != null &&
             doc.text().contains("0 kết quả cho \"${portalTerm.publicPhrase}\"")
         ) {

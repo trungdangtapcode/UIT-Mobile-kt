@@ -2,7 +2,7 @@
 
 This guide covers the first public Android release of UIT Mobile. The initial
 audit took place on 2026-12-10. See the [current release checklist](#current-release-checklist)
-for the status as of 2026-12-28.
+for the handoff as of 2026-12-30.
 Start release work on a dedicated branch from an agreed commit and record that
 commit in the release notes. Build on the Linux VPS and use Play Console in a
 browser for the upload.
@@ -227,17 +227,16 @@ Sources: [Set up testing tracks](https://support.google.com/googleplay/android-d
 ### Verified
 
 - [x] PR #106 merged, including the in-app privacy reader from #107.
-- [x] The unsigned production AAB builds and passes Bundletool validation. It uses package `vn.edu.uit.mobile`, target API 36 and version code `7`.
+- [x] The owner installed version 8 (0.1.7) through the internal track and confirmed the student profile fix. The package is `vn.edu.uit.mobile` and the target is API 36.
 - [x] [Privacy Policy](https://trungdangtapcode.github.io/uit-mobile/privacy/) is live and readable without sign-in. The app bundles both translations for offline reading.
 
 ### Internal testing
 
-- [x] Local preflight passed for the current `main` source tree. Bundletool validated the release AAB. A disposable test key produced a signed APK that passed signature and 16 KB alignment checks.
-- [ ] In Play Console, check account verification and confirm the app entry and permanent package ID. If a build was uploaded before, use a version code higher than the highest previously uploaded code.
-- [ ] Use the registered upload key for an existing app or create a dedicated upload key and configure Play App Signing for a new app.
-- [ ] Build the signed production AAB from the chosen `main` revision. Verify the upload certificate, package ID, version code and Bundletool validation.
-- [ ] Upload the signed AAB under **Test and release → Testing → Internal testing**. Add the testers and share the opt-in link.
-- [ ] Install the Play-delivered build on a phone. Check UIT sign-in and reconnect, timetable, reminders, widgets, the privacy reader and removal of a linked account.
+- [x] The developer account, app entry, signing key and internal tester list were used for versions 7 and 8.
+- [x] Version 8 replaced version 7 on the internal track. The owner reported submitting the app for review.
+- [x] Version 9 (0.1.8) is a **local candidate**. See the [verified artifacts](SE114.md#candidate-verification-on-december-30-2026-jst) for the signing checks, hashes, and separate preview package.
+- [ ] Confirm that 9 is still higher than all uploaded version codes. Verify the local checksum and upload only the signed AAB.
+- [ ] On a Play-installed device, confirm the upgrade from v8 with retained accounts. Check sync, timetable, reminders, widgets, the privacy reader and a test-account removal.
 
 ### Before public release
 

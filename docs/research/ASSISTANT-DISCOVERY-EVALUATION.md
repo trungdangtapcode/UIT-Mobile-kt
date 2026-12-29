@@ -250,13 +250,43 @@ still open and preserves the cutoff from the announcement as a
 verbatim quote. It did not infer current availability or personal
 appointment status.
 
-The configured live model check returned HTTP 401 `expired_secret_key`
-before a usable answer. A valid provider connection is still needed for the
-model-answer gate. These checks also leave the full manual question matrix
-and the physical-phone UIT Assistant walkthrough open.
+The first provider check returned HTTP 401 `expired_secret_key`. A later
+authorized run on 2026-12-29 at 11:54 UTC used a fresh environment and
+`gpt-6-luna`. The JVM test `publicAnswersUseRetrievedParagraphsThroughTheConfiguredModel`
+verified the returned citations against the retrieved paragraphs. Both
+answers cited their expected public Forum topic.
+
+| Public question | Topic | Model calls | Elapsed |
+| --- | ---: | ---: | ---: |
+| Gift pickup | 164929 | 2 | 10,035 ms |
+| Health exam | 164602 | 2 | 9,223 ms |
+
+These two results describe the earlier discovery branch before the release
+refactor. They cover citation validity for those questions only. The full
+manual question matrix and physical-phone walkthrough remain open.
 
 The focused #104 host checks passed rapid date selection, widget date focus,
 and interrupted Forum return and focus restoration. They ran in Robolectric.
 Physical Android frame timing and TalkBack remain unverified. Follow the
 [phone motion procedure](../design/PHONE-MOTION.md) on a representative
 handset before closing #104.
+
+### Release candidate check on 2026-12-29
+
+At 17:21 UTC, the search-only test started with empty memory and used the
+production anonymous readers. It queried the public sources listed below.
+The model factory throws if called in this test. All three questions met
+the source and excerpt assertions. Each returned two cited documents, with
+zero stale documents. The times include real network requests on this host.
+
+| Scenario | Source pair | Time | Compose capture | Source detail |
+| --- | --- | ---: | --- | --- |
+| U01 | [Gift](https://forum.uit.edu.vn/t/164929/1) and [related post](https://forum.uit.edu.vn/t/164719/1) | 3,128 ms | [390 dp](../design/assistant/discovery/search-u01-390.png) | [Reference](../design/assistant/discovery/search-reference-u01-390.png) |
+| U03 | [Health discussion](https://forum.uit.edu.vn/t/164602/1) and [Portal notice](https://portal.uit.edu.vn/bai-viet/thong-bao-dang-ky-kham-suc-khoe-sinh-vien-nam-hoc-2026-2027) | 1,280 ms | [360 dp](../design/assistant/discovery/search-u03-360.png) | [Reference](../design/assistant/discovery/search-reference-u03-360.png) |
+| B01 | [Scholarship bank](https://ctsv.uit.edu.vn/bai-viet/thong-bao-vv-thay-doi-ngan-hang-nhan-cac-loai-hoc-bong-cho-sinh-vien-tu-nam-2026) and [account update](https://ctsv.uit.edu.vn/bai-viet/thong-bao-ve-viec-cap-nhat-tai-khoan-ngan-hang-de-nhan-hoc-bong-theo-nd-179) | 2,707 ms | [412 dp at 1.3×](../design/assistant/discovery/search-b01-412-large.png) | [Reference](../design/assistant/discovery/search-reference-b01-412-large.png) |
+
+Robolectric API 35 rendered those same records with the Vietnamese UI. The
+phone tests opened each cited source group and verified the original-link
+callback. A matching passage establishes what a source says. It cannot
+establish whether a particular student qualifies or whether a date is still
+current.

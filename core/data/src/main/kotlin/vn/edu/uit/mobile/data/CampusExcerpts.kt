@@ -11,12 +11,17 @@ internal object CampusExcerpts {
         fun has(vararg phrases: String) = phrases.any { " $it " in " $text " }
     }
 
-    fun select(query: CampusQuery, evidence: List<AssistantEvidence>): List<AssistantFact> {
+    fun select(query: CampusQuery, evidence: List<AssistantEvidence>, latestQuestion: String = query.text): List<AssistantFact> {
         val asked = " " + query.text + " "
         fun wants(vararg phrases: String) = phrases.any { " $it " in asked }
         val whenRequested = wants("khi nao", "luc nao", "thoi gian", "ngay nao", "han", "bao gio", "when", "deadline", "date")
         val placeRequested = wants("o dau", "dia diem", "noi nhan", "phong nao", "where", "location")
         val preparation = wants("mang", "giay to", "chuan bi", "xuat trinh", "the sinh vien", "the sv", "bring", "documents", "prepare", "student card")
+        val latest = " " + announcementText(latestQuestion) + " "
+        fun asksNow(vararg phrases: String) = phrases.any { " $it " in latest }
+        val accountContext = wants("ngan hang", "tai khoan", "pvcombank", "bank", "account")
+        val branchException = accountContext && asksNow("chi nhanh khac", "another branch", "different branch", "other branch")
+        val accountIdentifier = accountContext && asksNow("so dien thoai", "so tai khoan goc", "tai khoan goc", "phone number", "account alias", "original account number")
         val terms = PassageTokens.read(query.expanded).filterNot { it in stop || it.length < 2 }.toSet()
         val used = mutableSetOf<String>()
         val facts = mutableListOf<AssistantFact>()
@@ -29,6 +34,16 @@ internal object CampusExcerpts {
             }
             val eligible = rows.filter { it.raw.trim().length >= 8 && it.text.length >= 6 }
             val selected = linkedSetOf<Passage>()
+            // Preserve the specific exception in a follow-up even when an older notice
+            // recommending a branch shares more general bank terms with the conversation.
+            if (branchException) {
+                eligible.firstOrNull { it.has("chi nhanh khac", "another branch", "different branch", "other branch", "other branches") }
+                    ?.let(selected::add)
+            }
+            if (accountIdentifier) {
+                eligible.firstOrNull { it.has("so dien thoai", "phone number", "account alias") && it.has("tai khoan", "account number") }
+                    ?.let(selected::add)
+            }
             if (whenRequested) {
                 eligible.filter { date.containsMatchIn(it.raw) || hour.containsMatchIn(it.raw) }
                     .maxByOrNull {

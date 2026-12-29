@@ -93,6 +93,33 @@ class AssistantDiscoveryTest {
         }
     }
 
+    @Test fun bankFollowUpsPrioritizeTheRequestedDetailOverEarlierGeneralBankText() {
+        val item = AssistantEvidence(
+            id = "bank",
+            url = "https://ctsv.uit.edu.vn/bai-viet/test",
+            source = AnnouncementSource.CTSV,
+            title = "Thông tin ngân hàng nhận học bổng",
+            publishedDate = "2026-11-05",
+            fetchedAt = 1,
+            version = "fixture",
+            paragraphs = listOf(
+                "Ngân hàng chi trả học bổng theo thông báo.",
+                "Tài khoản mở ở chi nhánh khác vẫn dùng được.",
+                "Dùng số tài khoản gốc, không dùng số điện thoại định danh."
+            )
+        )
+        val first = "Ngân hàng nào nhận học bổng?"
+        val branch = "Vậy tài khoản ở chi nhánh khác dùng được không?"
+        val alias = "Vậy dùng số điện thoại được không?"
+        val branchQuery = CampusVocabulary.query(branch, first)
+        val branchFacts = CampusExcerpts.select(branchQuery, listOf(item), branch)
+        assertEquals(1, branchFacts.first().references.single().paragraph)
+        val aliasFacts = CampusExcerpts.select(CampusVocabulary.query(alias, branchQuery.text), listOf(item), alias)
+        assertEquals(2, aliasFacts.first().references.single().paragraph)
+        AssistantRules.verify(branchFacts, listOf(item))
+        AssistantRules.verify(aliasFacts, listOf(item))
+    }
+
     @Test fun pinnedAndDisabledSourcesCannotBecomeGeneralSearch() = runTest {
         assertTrue(runCatching { turn("query", scope.copy(urls = setOf(notice.url))) }.isFailure)
         assertTrue(runCatching { turn("query", scope.copy(forum = AssistantForumScope(8))) }.isFailure)

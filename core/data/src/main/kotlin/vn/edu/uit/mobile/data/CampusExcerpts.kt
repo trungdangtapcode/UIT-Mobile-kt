@@ -24,6 +24,8 @@ internal object CampusExcerpts {
         val accountIdentifier = accountContext && asksNow("so dien thoai", "so tai khoan goc", "tai khoan goc", "phone number", "account alias", "original account number")
         val paymentTiming = asksNow("khi nao", "bao gio", "ngay nao", "when", "payment date") &&
             asksNow("tien hoc bong", "nhan tien", "chi tra hoc bong", "scholarship arrive", "scholarship be paid", "scholarship payment")
+        val cohortSchedule = wants("dang ky hoc phan", "dkhp", "course registration") &&
+            asksNow("khoa cua toi", "khoa nao", "theo khoa", "khoa tuyen", "cohort")
         val terms = PassageTokens.read(query.expanded).filterNot { it in stop || it.length < 2 }.toSet()
         val used = mutableSetOf<String>()
         val facts = mutableListOf<AssistantFact>()
@@ -50,6 +52,12 @@ internal object CampusExcerpts {
             if (accountIdentifier) {
                 eligible.firstOrNull { it.has("so dien thoai", "phone number", "account alias") && it.has("tai khoan", "account number") }
                     ?.let(selected::add)
+            }
+            if (cohortSchedule) {
+                eligible.filter { row ->
+                    date.containsMatchIn(row.raw) &&
+                        row.has("khoa", "khoa tuyen", "cohort", "dot 2", "dang ky dieu chinh")
+                }.take(4).forEach(selected::add)
             }
             if (whenRequested) {
                 eligible.filter { date.containsMatchIn(it.raw) || hour.containsMatchIn(it.raw) }
@@ -88,7 +96,7 @@ internal object CampusExcerpts {
             if (wants("ngan hang nao", "which bank", "what bank")) {
                 eligible.firstOrNull { it.has("ngan hang", "bank") && it.has("chi su dung", "su dung tai khoan", "chi tra", "tai khoan mo tai", "must use") }?.let(selected::add)
             }
-            for (passage in selected.take(if (order == 0) 6 else 2)) {
+            for (passage in selected.take(if (order == 0) 6 else if (cohortSchedule) 4 else 2)) {
                 if (facts.size >= 10) break
                 addFact(facts, used, item, passage)
             }

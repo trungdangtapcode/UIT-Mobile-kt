@@ -14,7 +14,7 @@ internal class AssistantDiscovery(
     private val repository: AnnouncementRepository,
     private val forum: AssistantForumSource,
     private val scope: AssistantScope,
-    question: String,
+    private val question: String,
     previous: String,
     private val guard: suspend () -> Unit,
     private val progress: (AssistantProgress) -> Unit,
@@ -282,7 +282,7 @@ internal class AssistantDiscovery(
     private fun excerpts(): List<AssistantFact> {
         val current = relevantEvidence()
         if (current.size < evidence.size) truncated = true
-        return CampusExcerpts.select(intent, current)
+        return CampusExcerpts.select(intent, current, question)
     }
 
     suspend fun call(name: String, arguments: JsonObject): Pair<String, Int> {

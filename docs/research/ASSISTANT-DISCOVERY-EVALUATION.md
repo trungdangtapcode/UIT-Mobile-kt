@@ -203,6 +203,18 @@ gift and scholarship-bank questions both passed the follow-up live search
 with two cited sources each. The selector regression covers Vietnamese,
 unaccented Vietnamese and English with synthetic paragraphs.
 
+A sequential no-model run on the public CTSV notices also exercised B01,
+B04 and B07 in one workspace. B01 matched the bank-change notice. Initially
+B04 and B07 cited the applicable Decree 179 clarification but missed the
+specific passages on other branches and the account-number format. The
+selector now uses the latest question for these details. The three cases
+passed with verified citations after the change. This is evidence of
+substantive excerpt retrieval and citation integrity. It does not test a
+provider's interpretation, dates for an individual payment or personal
+eligibility. The public Portal health notice also explicitly links to the
+same official appointment route that the app offers when a personal read
+is unavailable. No authenticated appointment access is claimed.
+
 The configured live model check returned HTTP 401 `expired_secret_key`
 before a usable answer. A valid provider connection is still needed for the
 model-answer gate. These checks also leave the full manual question matrix

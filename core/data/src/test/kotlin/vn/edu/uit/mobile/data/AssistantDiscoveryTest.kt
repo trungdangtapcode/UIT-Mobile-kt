@@ -75,6 +75,24 @@ class AssistantDiscoveryTest {
         assertTrue(runCatching { AssistantCodec.decode(narrowed) }.isFailure)
     }
 
+    @Test fun studentCardParaphraseReturnsTheRequirementAlongsideTheLocation() {
+        val item = AssistantEvidence(
+            id = "gift",
+            url = "https://portal.uit.edu.vn/bai-viet/test",
+            source = AnnouncementSource.PORTAL,
+            title = "Nhận quà đầu năm học",
+            publishedDate = "2026-11-02",
+            fetchedAt = 1,
+            version = "fixture",
+            paragraphs = listOf("Nhận quà trước phòng A103.", "Sinh viên phải xuất trình thẻ sinh viên.")
+        )
+        for (prompt in listOf("Nhan qua o dau, can the SV khong?", "Nhận quà ở đâu, cần thẻ sinh viên không?", "Where do I collect my gift? Do I need a student card?")) {
+            val facts = CampusExcerpts.select(CampusVocabulary.query(prompt), listOf(item))
+            AssistantRules.verify(facts, listOf(item))
+            assertEquals(listOf(0, 1), facts.flatMap { it.references }.map { it.paragraph })
+        }
+    }
+
     @Test fun pinnedAndDisabledSourcesCannotBecomeGeneralSearch() = runTest {
         assertTrue(runCatching { turn("query", scope.copy(urls = setOf(notice.url))) }.isFailure)
         assertTrue(runCatching { turn("query", scope.copy(forum = AssistantForumScope(8))) }.isFailure)

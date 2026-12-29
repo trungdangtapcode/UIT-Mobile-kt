@@ -16,7 +16,7 @@ internal object CampusExcerpts {
         fun wants(vararg phrases: String) = phrases.any { " $it " in asked }
         val whenRequested = wants("khi nao", "luc nao", "thoi gian", "ngay nao", "han", "bao gio", "when", "deadline", "date")
         val placeRequested = wants("o dau", "dia diem", "noi nhan", "phong nao", "where", "location")
-        val preparation = wants("mang", "giay to", "chuan bi", "xuat trinh", "bring", "documents", "prepare")
+        val preparation = wants("mang", "giay to", "chuan bi", "xuat trinh", "the sinh vien", "the sv", "bring", "documents", "prepare", "student card")
         val terms = PassageTokens.read(query.expanded).filterNot { it in stop || it.length < 2 }.toSet()
         val used = mutableSetOf<String>()
         val facts = mutableListOf<AssistantFact>()

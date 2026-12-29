@@ -34,7 +34,8 @@ internal object PortalFlightReader {
             cursor = colon + 1
             // React can emit unnumbered resource hints such as :HL and :HC.
             // These describe browser resources and cannot supply a profile value.
-            if (id.isEmpty() && stream.getOrNull(cursor) == 'H'.code.toByte() &&
+            if (id.isEmpty() &&
+                stream.getOrNull(cursor) == 'H'.code.toByte() &&
                 stream.getOrNull(cursor + 1)?.toInt() in 'A'.code..'Z'.code
             ) {
                 cursor = delimiter('\n'.code.toByte()) + 1

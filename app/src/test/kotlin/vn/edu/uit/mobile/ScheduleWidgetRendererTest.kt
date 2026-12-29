@@ -2,7 +2,6 @@ package vn.edu.uit.mobile
 
 import android.app.Application
 import android.app.LocaleManager
-import android.os.LocaleList
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -10,6 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
+import android.os.LocaleList
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout

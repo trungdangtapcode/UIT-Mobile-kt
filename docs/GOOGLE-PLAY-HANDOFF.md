@@ -224,15 +224,25 @@ Sources: [Set up testing tracks](https://support.google.com/googleplay/android-d
 
 ## Current release checklist
 
-Done on VPS:
-- Installed Android SDK Platform 36 and Build-Tools 36.0.0 in `/tmp/uit-android-sdk`, plus Temurin JDK 21 via `mise`.
-- Updated `compileSdk = 36` and `targetSdk = 36` in [app/build.gradle.kts](../app/build.gradle.kts) and `compileSdk = 36` in [uit.android.library.gradle.kts](../build-logic/src/main/kotlin/uit.android.library.gradle.kts), with optional `keystore.properties` release signing support.
-- Verified `./gradlew :app:lintRelease :app:testReleaseUnitTest :app:bundleRelease` passes (unsigned `app-release.aab` built).
+### Verified
 
-Remaining TODOs when ready to release:
-- [ ] **Release branch** — Choose a reviewed commit from `main` and record its SHA for the release.
-- [ ] **Signing:** Provide or generate the upload keystore and create local `keystore.properties` (ignored by Git), then rebuild and verify signed `app-release.aab` + `bundletool validate`.
-- [ ] **Version & ID:** Confirm `applicationId` (`vn.edu.uit.mobile`) and `versionCode` (`7` or bump if needed) before uploading to Play Console.
-- [x] Publish the English and Vietnamese privacy pages and bundle both translations in the Android reader.
-- [ ] Enter the public URL in the Play Console privacy field and verify it from the listing and the selected build.
-- [ ] Verify reusable reviewer access and complete declarations before wider distribution. Check the selected testing track and account requirements.
+- [x] PR #106 merged, including the in-app privacy reader from #107.
+- [x] The unsigned production AAB builds and passes Bundletool validation. It uses package `vn.edu.uit.mobile`, target API 36 and version code `7`.
+- [x] [Privacy Policy](https://trungdangtapcode.github.io/uit-mobile/privacy/) is live and readable without sign-in. The app bundles both translations for offline reading.
+
+### Internal testing
+
+- [x] Local preflight passed for the current `main` source tree. Bundletool validated the release AAB. A disposable test key produced a signed APK that passed signature and 16 KB alignment checks.
+- [ ] In Play Console, check account verification and confirm the app entry and permanent package ID. If a build was uploaded before, use a version code higher than the highest previously uploaded code.
+- [ ] Use the registered upload key for an existing app or create a dedicated upload key and configure Play App Signing for a new app.
+- [ ] Build the signed production AAB from the chosen `main` revision. Verify the upload certificate, package ID, version code and Bundletool validation.
+- [ ] Upload the signed AAB under **Test and release → Testing → Internal testing**. Add the testers and share the opt-in link.
+- [ ] Install the Play-delivered build on a phone. Check UIT sign-in and reconnect, timetable, reminders, widgets, the privacy reader and removal of a linked account.
+
+### Before public release
+
+- [ ] Confirm permission to use the UIT name and emblem or update the branding. Prepare the store listing, screenshots and support contact.
+- [ ] Enter the public Privacy Policy URL and complete Data safety, Health apps, Ads, Content rating and Target audience declarations for the submitted build. Check the applicable requirements for any enabled Forum and generative AI features.
+- [ ] Complete **App access** with English instructions and reusable reviewer access to restricted features. Use a UIT-approved test account with sample records. If using an offline demo, verify coverage and arrange access for any live integrations that reviewers still need to exercise.
+- [ ] If the personal developer account was created after 13 November 2023, run Closed testing with at least 12 continuously opted-in testers for at least 14 days, then apply for Production access.
+- [ ] Submit the verified build for review. After approval, confirm the store listing and installation from Google Play.

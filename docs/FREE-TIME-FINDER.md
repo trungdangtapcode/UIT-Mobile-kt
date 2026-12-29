@@ -37,23 +37,28 @@ version. No result is a guarantee of personal or room availability.
 
 ## Personal planning drafts
 
-**Add personal block** accepts a title and start/end times on the currently entered
-date. Add is explicit; invalid values keep the form open with an error. Up to ten
-blocks can be added and individually removed. Blocks may remain listed while
-switching the search date so their date stays visible and they can be removed.
+**Add personal block** opens a draft on the search date. Change the title, date
+or either time and apply the draft. **Edit** opens the stored date even when
+looking at a different day. It preserves the block ID and position, including
+when all ten slots are used. Removing a block also changes only the draft.
+Invalid dates and intervals keep the editor open. Closing a changed, savable
+list prompts before discarding it.
 
 Drafts and settings live in the schedule ViewModel's in-memory planner. They survive
 configuration changes while the activity and planner are retained. Explicitly
 closing the planner resets unsaved drafts; opening it again begins from the schedule's
 selected date and restores any blocks explicitly saved on the device with **Save
-blocks on this device**. Saved blocks use a dedicated Android Keystore AES-GCM
+blocks on this device**. The signed-out planner has a local scope and works without a connection.
+Loading and saving run off the main thread in order. Failed saves keep drafts
+for retry. A failed strict read prevents overwriting saved data.
+Saved blocks use a dedicated Android Keystore AES-GCM
 store scoped to the connected-account ID set. They are not written into university
 services, AI prompts, calendar files or backup storage.
 
 The actual connected-account ID set scopes a planning session. Adding/removing
 an account clears drafts, including accounts that have no cached courses. The
 session reset also dismisses an open personal-block form and interval inspection,
-so unsaved form text cannot carry over to a different account context. An Add
+so unsaved form text cannot carry over to a different account context. An editor, remove or save
 callback from an obsolete form session is rejected before any draft is changed. A normal
 snapshot refresh with unchanged connected accounts retains personal blocks.
 
@@ -69,8 +74,7 @@ search window as a candidate.
 Invalid inputs or unsupported cached timestamps produce an error instead of gaps.
 Refresh the schedule when classes or changes may be missing.
 
-The first version is a single-day planning tool. It does not persist personal
-appointments, create reminders, search friends' calendars, find rooms, schedule
+The first version is a single-day planning tool. It does not write appointments to a calendar, create reminders, search friends' calendars, find rooms, schedule
 meetings or infer an exam's real finish time.
 
 ## Verification

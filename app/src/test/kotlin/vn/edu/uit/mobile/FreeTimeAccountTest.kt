@@ -41,7 +41,7 @@ class FreeTimeAccountTest {
         val vm = ScheduleViewModel(portal, accounts)
         runCurrent()
         vm.freeTimePlanner.open(LocalDate(2026, 10, 26))
-        vm.freeTimePlanner.add("Private draft", "12:00", "13:00")
+        vm.freeTimePlanner.submit(vm.freeTimePlanner.uiState.value.session, PersonalBlockDraft("2026-10-26", "Private draft"))
         val session = vm.freeTimePlanner.uiState.value.session
         accounts.remove("calendar-only")
         runCurrent()

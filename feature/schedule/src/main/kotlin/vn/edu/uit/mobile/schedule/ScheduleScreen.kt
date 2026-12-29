@@ -1,7 +1,5 @@
 package vn.edu.uit.mobile.schedule
 
-import android.content.Context
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
@@ -29,7 +27,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
 import kotlinx.datetime.*
 import vn.edu.uit.mobile.common.*
@@ -38,150 +35,30 @@ import vn.edu.uit.mobile.domain.*
 import vn.edu.uit.mobile.feature.schedule.R
 import vn.edu.uit.mobile.model.*
 
-@Immutable data class ScheduleState(val snapshot: PortalSnapshot = PortalSnapshot(), val anchor: LocalDate = today(), val monthly: Boolean = false, val focusRequest: Int = 0, val calendarExportBusy: Boolean = false, val calendarExportMessage: CalendarExportMessage? = null, val calendarSession: Long = 0)
-enum class CalendarExportMessage(val error: Boolean = false) { SAVED, CANCELED, REVIEW(true), SAVE_FAILED(true), NO_PICKER(true), NO_CALENDAR(true), SHARE_FAILED(true), SHARE_OPENED }
-sealed interface ScheduleIntent {
-    data class Move(val amount: Int) : ScheduleIntent
-    data object Toggle : ScheduleIntent
-    data class Semester(val date: LocalDate) : ScheduleIntent
-    data class Date(val date: LocalDate) : ScheduleIntent
-    data class FocusDate(val date: LocalDate) : ScheduleIntent
-}
-class ScheduleViewModel(private val repository: PortalRepository, accounts: AccountRepository, freeTimeStorage: FreeTimeBlockStorage? = null) : BaseMviViewModel<ScheduleState, ScheduleIntent, Unit>(ScheduleState()) {
-    val freeTimePlanner = FreeTimePlanner(freeTimeStorage)
-    init {
-        viewModelScope.launch {
-            repository.snapshot.collect {
-                state.value = state.value.copy(snapshot = it)
-            }
-        }
-        viewModelScope.launch {
-            var previous: Set<String>? = null
-            accounts.accounts.collect { values ->
-                val ids = values.map { it.id }.toSet()
-                freeTimePlanner.onAccounts(ids)
-                if (previous != null && previous != ids) {
-                    pendingCalendarExport = null
-                    state.value = state.value.copy(calendarSession = state.value.calendarSession + 1, calendarExportBusy = false, calendarExportMessage = CalendarExportMessage.REVIEW)
-                }
-                previous = ids
-            }
-        }
-    }
-    private var pendingCalendarExport: Pair<Long, CalendarExportPlan>? = null
-    fun retryCalendar(months: List<CalendarMonthSync>) {
-        viewModelScope.launch {
-            months.filter { it.failed }.distinctBy { it.year to it.month }.forEach { repository.calendar(it.year, it.month) }
-        }
-    }
-    private fun validateCalendar(plan: CalendarExportPlan, session: Long = state.value.calendarSession) {
-        check(session == state.value.calendarSession)
-        check(plan.entries.isNotEmpty())
-        check(plan.entries == CalendarFileExport().plan(state.value.snapshot, plan.options).entries)
-    }
-    fun prepareCalendarExport(plan: CalendarExportPlan, expectedSession: Long = state.value.calendarSession): String? {
-        if (state.value.calendarExportBusy) return null
-        return try {
-            validateCalendar(plan, expectedSession)
-            pendingCalendarExport = state.value.calendarSession to plan
-            state.value = state.value.copy(calendarExportBusy = true, calendarExportMessage = null)
-            plan.fileName
-        } catch (e: Exception) {
-            state.value = state.value.copy(calendarExportMessage = CalendarExportMessage.REVIEW)
-            null
-        }
-    }
-    fun calendarPickerUnavailable() {
-        pendingCalendarExport = null
-        state.value = state.value.copy(calendarExportBusy = false, calendarExportMessage = CalendarExportMessage.NO_PICKER)
-    }
-    fun calendarAppUnavailable() {
-        state.value = state.value.copy(calendarExportMessage = CalendarExportMessage.NO_CALENDAR)
-    }
-    fun completeCalendarExport(context: Context, uri: Uri?) = viewModelScope.launch {
-        val pending = pendingCalendarExport
-        val session = state.value.calendarSession
-        pendingCalendarExport = null
-        if (uri == null) {
-            state.value = state.value.copy(calendarExportBusy = false, calendarExportMessage = CalendarExportMessage.CANCELED)
-            return@launch
-        }
-        try {
-            check(pending != null)
-            val plan = pending.second
-            validateCalendar(plan, pending.first)
-            val bytes = withContext(Dispatchers.Default) { CalendarFileExport().render(plan, Clock.System.now().epochSeconds).toByteArray(Charsets.UTF_8) }
-            validateCalendar(plan, pending.first)
-            withContext(Dispatchers.IO) {
-                val stream = context.applicationContext.contentResolver.openOutputStream(uri, "wt") ?: error("No output stream")
-                stream.use { it.write(bytes) }
-            }
-            if (session == state.value.calendarSession) state.value = state.value.copy(calendarExportMessage = CalendarExportMessage.SAVED)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (session == state.value.calendarSession) state.value = state.value.copy(calendarExportMessage = CalendarExportMessage.SAVE_FAILED)
-        } finally {
-            if (session == state.value.calendarSession) state.value = state.value.copy(calendarExportBusy = false)
-        }
-    }
-    suspend fun shareCalendar(context: Context, plan: CalendarExportPlan, expectedSession: Long = state.value.calendarSession, launch: (android.content.Intent) -> Unit) {
-        if (state.value.calendarExportBusy) return
-        val session = expectedSession
-        if (session != state.value.calendarSession) {
-            state.value = state.value.copy(calendarExportMessage = CalendarExportMessage.REVIEW)
-            return
-        }
-        var file: java.io.File? = null
-        var launched = false
-        state.value = state.value.copy(calendarExportBusy = true, calendarExportMessage = null)
-        try {
-            validateCalendar(plan, session)
-            withContext(Dispatchers.IO) { file = CalendarFileShares.write(context.applicationContext, plan) }
-            currentCoroutineContext().ensureActive()
-            validateCalendar(plan, session)
-            launch(CalendarFileShares.intent(context, requireNotNull(file)))
-            launched = true
-            state.value = state.value.copy(calendarExportMessage = CalendarExportMessage.SHARE_OPENED)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            if (session == state.value.calendarSession) state.value = state.value.copy(calendarExportMessage = CalendarExportMessage.SHARE_FAILED)
-        } finally {
-            if (!launched) withContext(NonCancellable + Dispatchers.IO) { file?.delete() }
-            if (session == state.value.calendarSession) state.value = state.value.copy(calendarExportBusy = false)
-        }
-    }
-    override fun onIntent(intent: ScheduleIntent) {
-        state.value = when (intent) {
-            is ScheduleIntent.Move -> state.value.copy(anchor = state.value.anchor.plus(intent.amount, if (state.value.monthly) DateTimeUnit.MONTH else DateTimeUnit.WEEK))
-            ScheduleIntent.Toggle -> state.value.copy(monthly = !state.value.monthly)
-            is ScheduleIntent.Date -> state.value.copy(anchor = intent.date)
-            is ScheduleIntent.Semester -> state.value.copy(anchor = intent.date)
-            is ScheduleIntent.FocusDate -> state.value.copy(anchor = intent.date, monthly = false, focusRequest = state.value.focusRequest + 1)
-        }
-        if (state.value.monthly) viewModelScope.launch { repository.calendar(state.value.anchor.year, state.value.anchor.monthNumber) }
-    }
-}
+private enum class ScheduleTool { EXPORT, FREE_TIME, IMAGE, WORKLOAD, REVISION }
 
-@Composable fun ScheduleScreen(viewModel: ScheduleViewModel, workload: WorkloadViewModel? = null, revision: RevisionViewModel? = null, onCourse: (Course) -> Unit) {
+@Composable
+fun ScheduleScreen(
+    viewModel: ScheduleViewModel,
+    workload: WorkloadViewModel? = null,
+    revision: RevisionViewModel? = null,
+    onCourse: (Course) -> Unit
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var exporting by rememberSaveable { mutableStateOf(false) }
-    var finding by rememberSaveable { mutableStateOf(false) }
-    var sharingImage by rememberSaveable { mutableStateOf(false) }
-    var showingWorkload by rememberSaveable { mutableStateOf(false) }
-    var showingRevision by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(showingRevision, revision) { if (showingRevision) revision?.open() }
-    DisposableEffect(revision) { onDispose { revision?.close() } }
-    LaunchedEffect(showingWorkload, workload) { if (showingWorkload) workload?.open() }
-    DisposableEffect(workload) { onDispose { workload?.close() } }
-    LaunchedEffect(state.focusRequest) {
-        if (state.focusRequest > 0) {
-            sharingImage = false
-            showingWorkload = false
-            showingRevision = false
-            revision?.close()
-            workload?.close()
+    // A new external date takes precedence over the active schedule tool.
+    var tool by rememberSaveable(state.focusRequest) { mutableStateOf<ScheduleTool?>(null) }
+    val planner = viewModel.freeTimePlanner
+    DisposableEffect(tool, revision, workload) {
+        when (tool) {
+            ScheduleTool.REVISION -> revision?.open()
+            ScheduleTool.WORKLOAD -> workload?.open()
+            ScheduleTool.FREE_TIME -> if (!planner.opened) planner.open(state.anchor)
+            else -> Unit
+        }
+        val current = tool
+        onDispose {
+            if (current == ScheduleTool.REVISION) revision?.close()
+            if (current == ScheduleTool.WORKLOAD) workload?.close()
         }
     }
     val freeTime by viewModel.freeTimePlanner.uiState.collectAsStateWithLifecycle()
@@ -189,31 +66,20 @@ class ScheduleViewModel(private val repository: PortalRepository, accounts: Acco
     val context = activityContext.applicationContext
     val exportScope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/calendar")) { uri -> viewModel.completeCalendarExport(context, uri) }
-    if (showingRevision && revision != null) {
-        RevisionScreen(revision) {
-            revision.close()
-            showingRevision = false
-        }
-    } else if (showingWorkload && workload != null) {
-        WorkloadScreen(workload, {
-            workload.close()
-            showingWorkload = false
-        }, {
-            workload.close()
-            showingWorkload = false
-            viewModel.freeTimePlanner.open(state.anchor)
-            finding = true
-        })
-    } else if (sharingImage) {
+    if (tool == ScheduleTool.REVISION && revision != null) {
+        RevisionScreen(revision) { tool = null }
+    } else if (tool == ScheduleTool.WORKLOAD && workload != null) {
+        WorkloadScreen(workload, { tool = null }, { tool = ScheduleTool.FREE_TIME })
+    } else if (tool == ScheduleTool.IMAGE) {
         val session = freeTime.session
         key(session) {
-            TimetableImageScreen(state.snapshot, state.anchor, { sharingImage = false }) { plan ->
+            TimetableImageScreen(state.snapshot, state.anchor, { tool = null }) { plan ->
                 session == viewModel.freeTimePlanner.uiState.value.session && runCatching { TimetableImageExport().plan(viewModel.uiState.value.snapshot, plan.options) == plan }.getOrDefault(false)
             }
         }
-    } else if (exporting) {
+    } else if (tool == ScheduleTool.EXPORT) {
         key(state.calendarSession) {
-            CalendarExportContent(state.snapshot, state.anchor, state.calendarExportBusy, state.calendarExportMessage, { exporting = false }, { entry ->
+            CalendarExportContent(state.snapshot, state.anchor, state.calendarExportBusy, state.calendarExportMessage, { tool = null }, { entry ->
                 try {
                     activityContext.startActivity(calendarInsertIntent(entry, state.snapshot.updatedAt))
                 } catch (_: android.content.ActivityNotFoundException) {
@@ -231,30 +97,34 @@ class ScheduleViewModel(private val repository: PortalRepository, accounts: Acco
                 }
             }
         }
-    } else if (finding) {
-        val planner = viewModel.freeTimePlanner
+    } else if (tool == ScheduleTool.FREE_TIME) {
         val planningSession = freeTime.session
-        FreeTimeContent(state.snapshot, freeTime, {
-            planner.close()
-            finding = false
-        }, planner::date, planner::start, planner::end, planner::minimum, planner::buffer, { title, start, end -> planner.addForSession(planningSession, title, start, end) }, planner::remove, planner::saveOnDevice)
+        FreeTimeContent(
+            snapshot = state.snapshot,
+            state = freeTime,
+            onBack = {
+                planner.close()
+                tool = null
+            },
+            onDate = planner::date,
+            onStart = planner::start,
+            onEnd = planner::end,
+            onMinimum = planner::minimum,
+            onBuffer = planner::buffer,
+            onSubmit = { planner.submit(planningSession, it) },
+            onRemove = { planner.remove(planningSession, it) },
+            onSaveBlocks = { planner.saveOnDevice(planningSession) }
+        )
     } else {
         ScheduleContent(
             state,
             viewModel::onIntent,
             onCourse,
-            { exporting = true },
-            {
-                viewModel.freeTimePlanner.open(state.anchor)
-                finding = true
-            },
-            { sharingImage = true },
-            workload?.let {
-                {
-                    showingWorkload = true
-                }
-            },
-            revision?.let { { showingRevision = true } },
+            onExport = { tool = ScheduleTool.EXPORT },
+            onFreeTime = { tool = ScheduleTool.FREE_TIME },
+            onShareImage = { tool = ScheduleTool.IMAGE },
+            onWorkload = workload?.let { { tool = ScheduleTool.WORKLOAD } },
+            onRevision = revision?.let { { tool = ScheduleTool.REVISION } },
             onRetryCalendar = viewModel::retryCalendar
         )
     }

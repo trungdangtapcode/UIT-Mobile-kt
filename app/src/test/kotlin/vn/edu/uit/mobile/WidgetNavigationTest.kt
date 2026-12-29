@@ -397,6 +397,20 @@ class WidgetNavigationTest {
         }
     }
 
+    @Test fun scheduleWidgetCanFocusAnotherDayWhilePersonalPlanningIsOpen() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val activity = Robolectric.buildActivity(MainActivity::class.java, WidgetRoute("schedule", "2026-10-26").intent(context)).setup().visible()
+        try {
+            compose.onNodeWithText("Find free time").performScrollTo().performClick()
+            compose.onNodeWithTag("free-time-content").assertExists()
+            activity.newIntent(WidgetRoute("schedule", "2026-10-27").intent(context))
+            compose.onNodeWithContentDescription("Show schedule for 2026-10-27").assertIsSelected()
+            compose.onNodeWithTag("free-time-content").assertDoesNotExist()
+        } finally {
+            activity.pause().stop().destroy()
+        }
+    }
+
     @Test fun scheduleWidgetClosesWorkloadAndOpensItsDate() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val activity = Robolectric.buildActivity(MainActivity::class.java, WidgetRoute("schedule", "2026-10-26").intent(context)).setup().visible()

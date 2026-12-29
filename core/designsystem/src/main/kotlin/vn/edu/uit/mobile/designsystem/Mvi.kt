@@ -13,9 +13,3 @@ abstract class BaseMviViewModel<S, I, E>(initial: S) :
     override val uiState = state.asStateFlow()
     override val uiEffect = effects.receiveAsFlow()
 }
-fun AppError.text(): String = when (this) {
-    AppError.SessionExpired -> "Your UIT session expired. Sign in again in Accounts."
-    AppError.NetworkOffline -> "You're offline. Your saved data is still available."
-    is AppError.ValidationError -> message
-    is AppError.PortalUnavailable -> "${portal.name} is unavailable${code?.let { " ($it)" }.orEmpty()}. Try refreshing later."
-}

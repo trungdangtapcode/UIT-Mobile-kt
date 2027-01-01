@@ -74,7 +74,7 @@ fun UmaContent(
     Column(Modifier.fillMaxSize().testTag("uma-screen")) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.uma_back)) }
-            UitEmblem(Modifier.size(28.dp))
+            StudyLedgerMark(Modifier.size(28.dp))
             Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text(stringResource(R.string.uma_title), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.uma_official), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -159,7 +159,7 @@ fun UmaContent(
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        UitEmblem(Modifier.size(24.dp))
+                        StudyLedgerMark(Modifier.size(24.dp))
                         Text(stringResource(R.string.uma_title), style = MaterialTheme.typography.titleSmall)
                     }
                     when (turn.status) {

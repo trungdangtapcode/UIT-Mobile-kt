@@ -194,10 +194,10 @@ class ForumDesignTest {
         compose.onNodeWithTag("forum-topic-menu").performClick()
         compose.onNodeWithTag("forum-ai-entry").performClick()
         compose.onNodeWithTag("forum-ai-count").performTextReplacement("41")
-        compose.onNodeWithText("Open in UIT Assistant").assertIsNotEnabled()
+        compose.onNodeWithText("Open in Study Assistant").assertIsNotEnabled()
         assertNull(scope)
         compose.onNodeWithTag("forum-ai-count").performTextReplacement("2")
-        compose.onNodeWithText("Open in UIT Assistant").performClick()
+        compose.onNodeWithText("Open in Study Assistant").performClick()
         assertEquals(2, scope?.limit)
         assertEquals(ForumFixtures.topic.id, scope?.topicId)
     }

@@ -8,37 +8,26 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import vn.edu.uit.mobile.core.designsystem.R
 
-@Composable fun UitEmblem(modifier: Modifier = Modifier) {
-    Box(modifier.size(48.dp), contentAlignment = Alignment.Center) {
-        Image(painterResource(R.drawable.uit_emblem), stringResource(R.string.content_description_emblem), Modifier.fillMaxSize().padding(5.dp), contentScale = ContentScale.Fit)
+@Composable fun StudyLedgerMark(modifier: Modifier = Modifier) {
+    Box(
+        modifier.size(48.dp).background(colorResource(R.color.study_ledger_icon_background), TechnicalShapes.Control),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(painterResource(R.drawable.study_ledger_mark), null, Modifier.fillMaxSize())
     }
 }
 
-/** A single, quiet campus photograph behind the page masthead. */
 @Composable fun CampusBackdrop(modifier: Modifier = Modifier) {
     val paper = MaterialTheme.colorScheme.background
-    val dark = paper.luminance() < .2f
-    Box(modifier) {
-        Image(
-            painterResource(R.drawable.uit_campus),
-            null,
-            Modifier.matchParentSize().blur(8.dp),
-            contentScale = ContentScale.Crop,
-            alignment = Alignment.CenterEnd,
-            alpha = if (dark) .12f else .18f
-        )
-        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(paper, paper.copy(alpha = .2f)))))
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(paper.copy(alpha = .05f), paper))))
-    }
+    val tint = MaterialTheme.colorScheme.primary.copy(alpha = .09f)
+    Box(modifier.background(Brush.verticalGradient(listOf(tint, paper))))
 }
 
 fun courseIcon(code: String): ImageVector {

@@ -65,7 +65,7 @@ class WorkspaceDesignTest {
     @Test fun unsupportedPinningKeepsTheManualInstructionsAvailable() {
         compose.setContent { UitTheme { HomeWidgetsContent(false, {}, {}) } }
         compose.onNodeWithText("Add to home screen").assertIsNotEnabled()
-        compose.onNodeWithText("You can also long-press your home screen, choose Widgets, then UIT Mobile.").assertIsDisplayed()
+        compose.onNodeWithText("You can also long-press your home screen, choose Widgets, then Campus Study Ledger.").assertIsDisplayed()
     }
 
     @Test fun widgetScheduleFocusResetsAStoredModeAndFilter() {

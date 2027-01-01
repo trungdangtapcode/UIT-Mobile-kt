@@ -179,7 +179,7 @@
     <string name="f_ai_disclosure">Chọn tối đa %1$d bài công khai từ một số bài. App kiểm tra truy cập không đăng nhập trước. AI đã cấu hình chỉ nhận văn bản công khai được chọn khi bạn gửi. Không dùng topic riêng, tin nhắn hay phiên tài khoản.</string>
     <string name="f_ai_first">Bắt đầu từ bài số</string>
     <string name="f_ai_count">Số bài tối đa</string>
-    <string name="f_ai_open">Mở trong Trợ lý UIT</string>
+    <string name="f_ai_open">Mở trong Trợ lý học tập</string>
     <string name="f_public_ai_source">Nguồn trích dẫn công khai · đọc không đăng nhập</string>
   <string name="f_topic_actions">Thao tác chủ đề</string>
   <string name="f_post_actions">Thao tác bài viết</string>

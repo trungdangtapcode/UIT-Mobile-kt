@@ -42,10 +42,14 @@ object TimetableImageRenderer {
         val ink = colors.onSurface.toArgb()
         val muted = colors.onSurfaceVariant.toArgb()
         val blue = colors.primary.toArgb()
-        val emblem = requireNotNull(context.getDrawable(DesignR.drawable.uit_emblem)).mutate()
+        val mark = requireNotNull(context.getDrawable(DesignR.drawable.study_ledger_mark)).mutate()
+        val markBackground = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = context.getColor(DesignR.color.study_ledger_icon_background)
+        }
         commands += { canvas ->
-            emblem.setBounds(24, 22, 56, 54)
-            emblem.draw(canvas)
+            canvas.drawRoundRect(24f, 22f, 56f, 54f, 4f, 4f, markBackground)
+            mark.setBounds(24, 22, 56, 54)
+            mark.draw(canvas)
         }
         y += text(context.getString(DesignR.string.brand_name), 15f, blue, true, 68f, 268)
         y = maxOf(y, 58f) + 12f

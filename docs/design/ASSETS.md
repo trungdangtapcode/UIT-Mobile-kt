@@ -6,33 +6,28 @@ The interface uses UIT blue, document-like reading surfaces, aligned academic
 records and IT-related icons. See the [phone scope](MOBILE.md) and [phone gallery](README.md)
 for the current implementation and review targets.
 
-The original UIT lotus/orbital emblem is displayed intact with a transparent
-background. A single softly blurred campus photograph sits behind the masthead.
-Decorative circuit and orbital fields from the earlier revision were removed.
+The Android app uses the original study-ledger mark, a stack of study cards
+drawn independently for Campus Study Ledger. It appears in the adaptive launcher,
+the app header, the assistant surfaces, widgets, and generated timetable images.
+A color wash supplies the masthead background. The app continues to use cut
+corners, Material 3 controls, and the existing light and dark palettes.
 
-## Bundled visual assets
+The university emblem and photo remain archived for the course materials and
+earlier design evidence. They are outside the Android resource directories.
 
-| Asset | Source | Treatment |
-| --- | --- | --- |
-| `uit_campus.jpg` | [UIT admissions: reasons to study at UIT](https://tuyensinh.uit.edu.vn/ly-do-nen-hoc-thac-si-tai-uit), [original photograph](https://tuyensinh.uit.edu.vn/sites/default/files/uploads/images/201809/dai-hoc-uit-3.jpg) | Original JPEG bundled locally; Compose applies a restrained blur and fades the image into the light or dark page background. |
-| `uit_emblem.xml` | Existing `uit-cli/docs/landing-page/assets/uit.svg`, checked against the [UIT identity site](https://vi.uit.edu.vn/vi/page/huong-dan-su-dung-logo-truong-dai-hoc-cong-nghe-thong-tin) and its [published emblem](https://www.uit.edu.vn/images/small-logo.png) | Original vector paths and fills translated to Android VectorDrawable. Proportions and emblem colors are preserved; no generated replacement. |
-| `uit_official_mark.png` | [UIT public website](https://www.uit.edu.vn/images/small-logo.png) | Unmodified source reference bundled alongside the scalable emblem. |
-| IT and navigation icons | Existing Material Icons Extended dependency | Storage, data/code, algorithm tree, processor, network router and terminal icons selected by course domain; calendar, message and status controls retain task-specific icons. |
+| Historical asset | Source |
+| --- | --- |
+| [Campus photograph](archive/uit-identity/uit_campus.jpg) | [UIT admissions photograph](https://tuyensinh.uit.edu.vn/sites/default/files/uploads/images/201809/dai-hoc-uit-3.jpg) |
+| [UIT vector emblem](archive/uit-identity/uit_emblem.xml) | Existing seminar sources checked against [UIT's logo guidance](https://vi.uit.edu.vn/vi/page/huong-dan-su-dung-logo-truong-dai-hoc-cong-nghe-thong-tin) and [published emblem](https://www.uit.edu.vn/images/small-logo.png) |
+| [UIT raster reference](archive/uit-identity/uit_official_mark.png) | [UIT public website](https://www.uit.edu.vn/images/small-logo.png) |
 
-UIT imagery and identity remain university assets. Their inclusion does not
-relicense them under the app's MIT source-code license or imply university
-endorsement. See the [UIT logo guidance](https://vi.uit.edu.vn/vi/page/huong-dan-su-dung-logo-truong-dai-hoc-cong-nghe-thong-tin)
-for the supplied variants and identity requirements.
-
-The campus photo is decorative context, not a live campus image. On Android
-versions supporting Compose blur, the masthead image uses an 8dp blur. Older
-versions retain the background fade and reduced image opacity even when the
-platform cannot apply the blur.
+University imagery and identity remain university assets. The app's source-code
+license covers the project's own code and assets.
 
 ## Repository banner
 
 The [README banner](uit-mobile-banner.webp) is an AI-generated illustration of
-UIT's main building. OpenAI ImageGen used the [bundled campus photograph](../../core/designsystem/src/main/res/drawable-nodpi/uit_campus.jpg)
+UIT's main building. OpenAI ImageGen used the [campus photograph](archive/uit-identity/uit_campus.jpg)
 credited above as an architectural reference. The 2172 × 724 WebP is used only in
 the README. All phone images in the README are existing Compose renders.
 

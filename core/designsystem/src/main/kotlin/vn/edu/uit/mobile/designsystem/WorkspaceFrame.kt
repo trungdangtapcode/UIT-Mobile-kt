@@ -59,7 +59,7 @@ fun WorkspaceFrame(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            UitEmblem(Modifier.size(40.dp).testTag("uit-brand-mark"))
+                            StudyLedgerMark(Modifier.size(40.dp).testTag("uit-brand-mark"))
                             Column(Modifier.weight(1f)) {
                                 Text(stringResource(R.string.brand_name), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                                 Text(

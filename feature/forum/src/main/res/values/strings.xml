@@ -179,7 +179,7 @@
     <string name="f_ai_disclosure">Select up to %1$d public posts starting at a post number. Anonymous access is checked first. The configured AI receives selected public text only when you send. Private topics, messages and account sessions are excluded.</string>
     <string name="f_ai_first">Starting post number</string>
     <string name="f_ai_count">Maximum posts</string>
-    <string name="f_ai_open">Open in UIT Assistant</string>
+    <string name="f_ai_open">Open in Study Assistant</string>
     <string name="f_public_ai_source">Public citation · anonymous reading</string>
   <string name="f_topic_actions">Topic actions</string>
   <string name="f_post_actions">Post actions</string>

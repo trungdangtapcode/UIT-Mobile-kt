@@ -4,7 +4,7 @@
 
 <p align="center">
   <strong>Track your GPA, find your courses and plan your week.</strong><br>
-  A student-built Android app for UIT.
+  Campus Study Ledger is a student-built app that connects to UIT services.
 </p>
 
 <p align="center">

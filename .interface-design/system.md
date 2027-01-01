@@ -2,7 +2,7 @@
 
 ## Product scope and intent
 
-UIT Mobile is a native Android phone app. The user's explicit priority is MOBILE.
+Campus Study Ledger is a native Android phone app. The SE114 submission uses the UIT Mobile project name. The user's explicit priority is MOBILE.
 Design and review portrait phones at 360dp, 390dp and 412dp widths. No desktop
 preview targets, sidebars, rails, master-detail panes or multi-column product flows.
 Wider Android windows keep the same centered phone reading column, capped at 600dp.
@@ -19,11 +19,11 @@ physical bottom-right cut. Build success does not establish visual approval.
 
 - Domain: teaching periods, class sections, lab rooms, cancellations, make-up
   classes, Moodle modules, DAA records, submission cutoffs, and campus buildings.
-- Color world: UIT emblem blue, white university documents, navy ink, blue campus
-  glazing, gray classroom signage, amber deadline notices.
+- Color world: Deep teal, paper, navy ink, blue highlights, gray classroom signage, and
+  amber deadline notices.
 - Signature: a date-led teaching-week index and aligned time/course/room rows.
-  UIT identity comes from the original transparent emblem, real campus photograph,
-  domain-specific course icons and imported academic structure.
+  The app identity uses the original study-ledger mark, domain-specific course
+  icons, and imported academic data.
 - Avoid the previous defaults: image hero above the timetable; large course/class
   counters; cards nested in cards; decorative orbit/circuit fields; arbitrary
   deadline progress bars; uppercase command-center jargon.

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="brand_name" translatable="false">UIT Mobile</string>
+    <string name="brand_name">Campus Study Ledger</string>
 
     <string name="nav_today">Today</string>
     <string name="nav_schedule">Schedule</string>
@@ -18,7 +18,6 @@
     <string name="action_open_profile">Open student profile</string>
     <string name="action_search">Search saved workspace</string>
     <string name="workspace_student_account">Student account</string>
-    <string name="content_description_emblem">UIT lotus and orbital emblem</string>
 
     <string name="badge_needs_action">Needs action</string>
     <string name="badge_no_action">No action required</string>

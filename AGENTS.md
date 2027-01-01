@@ -11,8 +11,9 @@ not requirements for the current app.
 
 Preserve the requested cut-corner frames: three equal small cuts and a larger
 physical bottom-right cut, using `TechnicalShapes`. Main panels use 8dp/28dp cuts.
-Keep the authentic transparent UIT emblem and UIT blue. Use the existing native
-Material 3 controls and repository-backed content.
+Use the independent study-ledger mark for the app and store listing. Historical
+SE114 material may keep its original artwork. Use the existing native Material 3
+controls and repository-backed content.
 
 Write source identifiers, comments, documentation, tooling output and commit
 messages in English. Vietnamese is allowed where functionally required: localized

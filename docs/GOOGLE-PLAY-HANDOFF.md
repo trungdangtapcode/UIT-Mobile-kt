@@ -23,6 +23,18 @@ Sources: [App build configuration](../app/build.gradle.kts) ·
 [Play target API requirements](https://support.google.com/googleplay/android-developer/answer/11926878) ·
 [AGP/API compatibility](https://developer.android.com/build/releases/about-agp#api-level-support).
 
+## Branding update for Play review
+
+Use **Campus Study Ledger** for English and **Sổ Lịch Sinh Viên** for Vietnamese.
+The Play listing, Android launcher, widgets, and in-app marks use the independent
+study-ledger artwork. References to the university identify the services the app
+opens. The UIT Mobile name in the course handoff refers to the earlier version.
+
+For version 0.1.9, confirm code 10 is unused before uploading. Use the upload
+certificate registered for the existing `vn.edu.uit.mobile` package.
+Publish the matching privacy text at the existing policy URLs, refresh the
+listing graphics in each locale, and submit the revised release for review.
+
 ## 1. Confirm the release scope and account status
 
 - The owner checks Play Console **Home** for pending identity, contact or Android

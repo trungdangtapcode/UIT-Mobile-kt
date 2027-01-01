@@ -145,7 +145,7 @@ fun StudentChatContent(
                             Text(turn.question, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            UitEmblem(Modifier.size(24.dp))
+                            StudyLedgerMark(Modifier.size(24.dp))
                             Text(stringResource(R.string.student_private), style = MaterialTheme.typography.labelMedium)
                         }
                         StudentAnswer(turn, state.asOf, onAccounts, { onRefresh(turn) }, state.busy, { onTerm(turn.id, it) }, { onScenario(turn.id, it) })

@@ -1,20 +1,20 @@
 <resources>
-    <string name="widget_next_name">UIT Mobile · Next class</string>
-    <string name="widget_today_name">UIT Mobile · Today</string>
+    <string name="widget_next_name">Campus Study Ledger · Next class</string>
+    <string name="widget_today_name">Campus Study Ledger · Today</string>
     <string name="widget_next_description">The next class or exam, room, and closest deadline from your saved UIT schedule.</string>
     <string name="widget_today_description">Today\'s remaining classes and closest deadline from your saved UIT schedule.</string>
     <string name="widget_next_heading">Next class</string>
     <string name="widget_today_heading">Today</string>
-    <string name="widget_loading_title">Open UIT Mobile</string>
+    <string name="widget_loading_title">Open Campus Study Ledger</string>
     <string name="widget_loading_body">Sign in and sync to load your timetable.</string>
     <string name="widget_deadline_heading">Closest deadline</string>
     <string name="widget_open_schedule">Open class schedule</string>
     <string name="widget_open_deadlines">Open deadlines</string>
     <string name="widget_saved">Saved schedule · GMT+07</string>
     <string name="widget_sign_in">Sign in with UIT SSO</string>
-    <string name="widget_open_sync">Open UIT Mobile to sync</string>
+    <string name="widget_open_sync">Open Campus Study Ledger to sync</string>
     <string name="widget_no_classes">No upcoming classes</string>
-    <string name="widget_tap">Tap to open UIT Mobile</string>
+    <string name="widget_tap">Tap to open Campus Study Ledger</string>
     <string name="widget_no_meetings">No meetings found in the next 14 days</string>
     <string name="widget_login_deadlines">Sign in to load deadlines</string>
     <string name="widget_sync_deadlines">Sync to load deadlines</string>

@@ -75,8 +75,8 @@ class ReminderNavigationDeviceTest {
         val manager = context.getSystemService(NotificationManager::class.java)
         fun reminder() = manager.activeNotifications.firstOrNull { it.tag == assignmentReminderKey(account.id) && it.id == AssignmentReminderNotifier.ID }
         try {
-            compose.onNodeWithTag("dashboard-content").performScrollToNode(hasText("Ask UIT Assistant"))
-            compose.onNodeWithText("Ask UIT Assistant").performClick()
+            compose.onNodeWithTag("dashboard-content").performScrollToNode(hasText("Ask Study Assistant"))
+            compose.onNodeWithText("Ask Study Assistant").performClick()
             compose.onNodeWithTag("assistant-screen").assertIsDisplayed()
             Assert.assertTrue(notifier.post(account, listOf(AssignmentReminderItem(course, task, task.due)), now))
             compose.waitUntil(30_000) { reminder() != null }

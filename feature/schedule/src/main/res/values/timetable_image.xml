@@ -33,7 +33,7 @@
     <string name="ti_image_empty">No classes in saved data.</string>
     <string name="ti_image_room">Room · %1$s</string>
     <string name="ti_image_saved">Saved %1$s · %2$s GMT+07</string>
-    <string name="ti_image_footer">Snapshot only. Check UIT Mobile for schedule changes.</string>
+    <string name="ti_image_footer">Snapshot only. Check Campus Study Ledger for schedule changes.</string>
     <string name="ti_class">Class</string>
     <string name="ti_canceled">Canceled class</string>
     <string name="ti_makeup">Make-up class</string>

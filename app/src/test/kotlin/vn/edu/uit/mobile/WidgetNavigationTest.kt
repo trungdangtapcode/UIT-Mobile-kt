@@ -302,7 +302,7 @@ class WidgetNavigationTest {
         val activity = Robolectric.buildActivity(MainActivity::class.java, Intent(launcher)).setup().visible()
         try {
             val reminder = reminderIntent()
-            for ((button, tag) in listOf("Ask UIT Assistant" to "assistant-screen", "University announcements" to "announcements-list")) {
+            for ((button, tag) in listOf("Ask Study Assistant" to "assistant-screen", "University announcements" to "announcements-list")) {
                 compose.onNodeWithText(button).performClick()
                 compose.onNodeWithTag(tag).assertIsDisplayed()
                 activity.newIntent(Intent(reminder))
@@ -327,7 +327,7 @@ class WidgetNavigationTest {
         val action = requireNotNull(vn.edu.uit.mobile.data.deadlineNotificationAction(context))
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
         try {
-            compose.onNodeWithText("Ask UIT Assistant").performClick()
+            compose.onNodeWithText("Ask Study Assistant").performClick()
             compose.onNodeWithTag("assistant-screen").assertIsDisplayed()
             activity.newIntent(Intent(shadowOf(action).savedIntent))
             compose.onNodeWithText("Deadlines & inbox").assertIsDisplayed()
@@ -356,7 +356,7 @@ class WidgetNavigationTest {
         try {
             compose.onNodeWithContentDescription("Open student profile").performClick()
             compose.onNodeWithTag("privacy-entry").assertIsDisplayed().performClick()
-            compose.onNodeWithText("UIT Mobile Privacy Policy").assertIsDisplayed()
+            compose.onNodeWithText("Campus Study Ledger Privacy Policy").assertIsDisplayed()
             compose.onNodeWithContentDescription("Close privacy policy").performClick()
             compose.onNodeWithContentDescription("Manage accounts and appearance").performClick()
             compose.onNodeWithText("Accounts & appearance").assertExists()
@@ -379,10 +379,10 @@ class WidgetNavigationTest {
             compose.onNodeWithContentDescription("Open student profile").performClick()
             compose.onNodeWithContentDescription("Manage accounts and appearance").performClick()
             compose.onNodeWithText("Home screen widgets").performScrollTo().performClick()
-            compose.onNodeWithText("See your saved timetable without opening UIT Mobile.").assertIsDisplayed()
+            compose.onNodeWithText("See your saved timetable without opening Campus Study Ledger.").assertIsDisplayed()
             activity.newIntent(WidgetRoute("schedule", "2026-10-26").intent(context))
             compose.onNodeWithContentDescription("Show schedule for 2026-10-26").assertIsSelected()
-            compose.onNodeWithText("See your saved timetable without opening UIT Mobile.").assertDoesNotExist()
+            compose.onNodeWithText("See your saved timetable without opening Campus Study Ledger.").assertDoesNotExist()
             compose.onNodeWithText("Accounts & appearance").assertDoesNotExist()
         } finally {
             activity.pause().stop().destroy()

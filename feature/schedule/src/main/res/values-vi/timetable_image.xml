@@ -33,7 +33,7 @@
     <string name="ti_image_empty">Không có buổi học trong dữ liệu đã lưu.</string>
     <string name="ti_image_room">Phòng · %1$s</string>
     <string name="ti_image_saved">Đã lưu %1$s · %2$s GMT+07</string>
-    <string name="ti_image_footer">Ảnh lịch tại thời điểm xuất. Xem UIT Mobile để cập nhật thay đổi.</string>
+    <string name="ti_image_footer">Ảnh lịch tại thời điểm xuất. Xem Sổ Lịch Sinh Viên để cập nhật thay đổi.</string>
     <string name="ti_class">Buổi học</string>
     <string name="ti_canceled">Buổi nghỉ</string>
     <string name="ti_makeup">Buổi học bù</string>

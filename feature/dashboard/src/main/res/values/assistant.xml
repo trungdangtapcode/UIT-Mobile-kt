@@ -1,5 +1,5 @@
 <resources>
-    <string name="as_title">UIT Assistant</string>
+    <string name="as_title">Study Assistant</string>
     <string name="as_back">Back</string>
     <string name="as_context">Context and sources</string>
     <string name="as_connection">AI connection</string>
@@ -43,7 +43,7 @@
     <string name="as_reading">Reading article evidence…</string>
     <string name="as_thinking">Preparing the response…</string>
     <string name="as_stop">Stop</string>
-    <string name="as_question">Message UIT Assistant…</string>
+    <string name="as_question">Message Study Assistant…</string>
     <string name="as_send">Send message</string>
     <string name="as_name">Workspace name</string>
     <string name="as_source_state">Last checked: %1$s · %2$s</string>
@@ -69,7 +69,7 @@
     <string name="as_disconnect">Disconnect AI</string>
     <string name="as_save">Save</string>
     <string name="as_ask_article">Ask about this article</string>
-    <string name="as_entry">Ask UIT Assistant</string>
+    <string name="as_entry">Ask Study Assistant</string>
     <string name="as_access_error">The AI service rejected the credential or project access. Update the AI connection before retrying.</string>
     <string name="as_quota_error">The AI service reached a usage limit or is busy. Review your connected account or ChatGPT usage settings before retrying.</string>
     <string name="as_chat_options">Chat options</string>

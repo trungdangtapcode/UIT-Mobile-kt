@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="brand_name">Sổ Lịch Sinh Viên</string>
     <string name="nav_today">Hôm nay</string>
     <string name="nav_schedule">Lịch học</string>
     <string name="nav_courses">Môn học</string>
@@ -16,7 +17,6 @@
     <string name="action_open_profile">Mở hồ sơ sinh viên</string>
     <string name="action_search">Tìm trong dữ liệu đã lưu</string>
     <string name="workspace_student_account">Tài khoản sinh viên</string>
-    <string name="content_description_emblem">Biểu trưng hoa sen và quỹ đạo UIT</string>
 
     <string name="badge_needs_action">Cần nộp</string>
     <string name="badge_no_action">Không cần thao tác</string>

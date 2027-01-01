@@ -1,5 +1,5 @@
 <resources>
-    <string name="as_title">Trợ lý UIT</string>
+    <string name="as_title">Trợ lý học tập</string>
     <string name="as_back">Quay lại</string>
     <string name="as_context">Context và nguồn tin</string>
     <string name="as_connection">Kết nối AI</string>
@@ -43,7 +43,7 @@
     <string name="as_reading">Đang đọc bằng chứng từ bài viết…</string>
     <string name="as_thinking">Đang chuẩn bị câu trả lời…</string>
     <string name="as_stop">Dừng</string>
-    <string name="as_question">Nhắn Trợ lý UIT…</string>
+    <string name="as_question">Nhắn Trợ lý học tập…</string>
     <string name="as_send">Gửi tin nhắn</string>
     <string name="as_name">Tên workspace</string>
     <string name="as_source_state">Kiểm tra lần cuối: %1$s · %2$s</string>
@@ -69,7 +69,7 @@
     <string name="as_disconnect">Ngắt kết nối AI</string>
     <string name="as_save">Lưu</string>
     <string name="as_ask_article">Hỏi về bài này</string>
-    <string name="as_entry">Hỏi Trợ lý UIT</string>
+    <string name="as_entry">Hỏi Trợ lý học tập</string>
     <string name="as_access_error">Dịch vụ AI từ chối khóa hoặc quyền truy cập dự án. Cập nhật kết nối AI trước khi thử lại.</string>
     <string name="as_quota_error">Dịch vụ AI đã chạm giới hạn sử dụng hoặc đang bận. Kiểm tra tài khoản đang kết nối hoặc mức sử dụng ChatGPT trước khi thử lại.</string>
     <string name="as_chat_options">Tùy chọn hội thoại</string>

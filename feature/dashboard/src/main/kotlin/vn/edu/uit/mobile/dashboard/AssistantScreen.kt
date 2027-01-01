@@ -211,7 +211,7 @@ fun AssistantContent(
                 Row {
                     TextButton(onDismiss) { Text(stringResource(R.string.as_dismiss)) }
                     state.diagnostic?.let { details ->
-                        TextButton({ coroutine.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("UIT Assistant diagnostics", details.report() + "\nconnectionMode=${state.connection.mode}\nmodel=${state.connection.model}"))) } }, Modifier.testTag("assistant-copy-diagnostics")) { Text(stringResource(R.string.as_copy_diagnostics)) }
+                        TextButton({ coroutine.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Study Assistant diagnostics", details.report() + "\nconnectionMode=${state.connection.mode}\nmodel=${state.connection.model}"))) } }, Modifier.testTag("assistant-copy-diagnostics")) { Text(stringResource(R.string.as_copy_diagnostics)) }
                     }
                     if (state.library.storageFailed) TextButton({ reset = true }) { Text(stringResource(R.string.as_reset)) }
                 }
@@ -320,7 +320,7 @@ fun AssistantContent(
                 if (workspace.turns.isEmpty()) {
                     item {
                         Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            UitEmblem(Modifier.size(40.dp))
+                            StudyLedgerMark(Modifier.size(40.dp))
                             Text(stringResource(R.string.as_chat_welcome), style = MaterialTheme.typography.headlineSmall)
                             Text(stringResource(if (workspace.scope.online) R.string.as_discovery_prompt else R.string.as_empty_chat), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(stringResource(if (workspace.scope.online) R.string.as_public_online_help else R.string.as_chat_scope_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -344,7 +344,7 @@ fun AssistantContent(
                     onReference = { reference = it },
                     onCoverage = { context = true },
                     onCopy = { text ->
-                        coroutine.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("UIT Assistant", text))) }
+                        coroutine.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Study Assistant", text))) }
                     },
                     onChecklist = { checklistTurn = it },
                     onCheck = { turn, items -> onChecklist(workspace.id, turn.id, items) },

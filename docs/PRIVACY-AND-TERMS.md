@@ -1,11 +1,11 @@
-# UIT Mobile Privacy Policy
+# Campus Study Ledger Privacy Policy
 
-Version 1.0 · Effective 28 December 2026
+Version 1.1 · Effective 2 January 2027
 
 [English](https://trungdangtapcode.github.io/uit-mobile/privacy/) · [Tiếng Việt](https://trungdangtapcode.github.io/uit-mobile/privacy/vi/)
 
-UIT Mobile is an independent Android app for students at the University of
-Information Technology, VNU-HCM (UIT). Nguyễn Trần Nhật Trung maintains it with
+Campus Study Ledger is an independent Android app for students at the University
+of Information Technology, VNU-HCM (UIT). Nguyễn Trần Nhật Trung maintains it with
 community contributors. UIT operates the university services.
 
 You choose which services to connect. Your phone retrieves records directly from
@@ -15,10 +15,11 @@ provider.
 
 ## Connecting to UIT
 
-UIT Mobile uses existing university accounts. It does not create a separate UIT
-Mobile account. For Courses (Moodle) and Portal, you enter your password on a UIT
-page in a temporary browser. The app saves session cookies, account identifiers
-and your display name so it can reconnect. It does not capture your SSO password.
+Campus Study Ledger uses existing university accounts. It does not create a
+separate Campus Study Ledger account. For Courses (Moodle) and Portal, you enter
+your password on a UIT page in a temporary browser. The app saves session cookies,
+account identifiers and your display name so it can reconnect. It does not capture
+your SSO password.
 
 UIT Forum uses a separate sign-in. The Forum form temporarily handles your
 username, password and any verification code and sends them over HTTPS to UIT
@@ -61,7 +62,7 @@ data to remove those local copies.
 
 The app can refresh enabled public announcement feeds in the background, including
 Portal by default. Public searches, opened pages and images can send search terms
-or topic identifiers to the relevant UIT site. UIT Assistant uses predefined
+or topic identifiers to the relevant UIT site. Study Assistant uses predefined
 phrases for public discovery. Announcements you save and your read status stay on
 this device until cleared or replaced.
 
@@ -136,10 +137,10 @@ records, downloads and account-specific study data. Remove each service
 separately. Announcement history, public-source chats, Forum drafts and AI
 connections have separate controls.
 
-To remove all local app data for this installation, clear storage for UIT Mobile
-in Android settings or uninstall it. Files, images, calendars and notes you export
-or share can remain in another app or storage location. Delete those copies at the
-destination.
+To remove all local app data for this installation, clear storage for Campus Study
+Ledger in Android settings or uninstall it. Files, images, calendars and notes you
+export or share can remain in another app or storage location. Delete those copies
+at the destination.
 
 Removing a local connection does not delete your UIT account, cancel a submission
 or erase server records. Contact UIT for university records and the relevant
@@ -157,9 +158,9 @@ your consent, we will ask before that use begins.
 
 ## Privacy contact
 
-Contact Nguyễn Trần Nhật Trung about how UIT Mobile handles your information.
-Describe the feature and the help you need. Do not send passwords, verification
-codes, session tokens, student records or scans.
+Contact Nguyễn Trần Nhật Trung about how Campus Study Ledger handles your
+information. Describe the feature and the help you need. Do not send passwords,
+verification codes, session tokens, student records or scans.
 
 [tcuong1000@gmail.com](mailto:tcuong1000@gmail.com)
 

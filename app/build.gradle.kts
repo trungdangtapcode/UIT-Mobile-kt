@@ -26,8 +26,8 @@ android {
         applicationId = "vn.edu.uit.mobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.1.8"
+        versionCode = 10
+        versionName = "0.1.9"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "PREVIEW_APP_LINK_HOST", "\"\"")
     }
@@ -35,7 +35,7 @@ android {
         defaultConfig {
             applicationId = "vn.edu.uit.mobile.preview"
             versionName = providers.gradleProperty("previewVersion").getOrElse("$versionName-preview")
-            manifestPlaceholders["appLabel"] = "UIT Mobile Preview"
+            manifestPlaceholders["appLabel"] = "Campus Study Ledger Preview"
         }
     } else {
         defaultConfig.manifestPlaceholders["appLabel"] = "@string/brand_name"

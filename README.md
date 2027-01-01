@@ -207,8 +207,7 @@ for the UIT identity, campus artwork, fonts and third-party terms.
   <sub>Real UIT data · <a href="docs/design/README.md#academic-record-and-enrolled-courses">Light and dark previews</a></sub>
 </p>
 
-<details>
-<summary><strong>Today, campus rooms and PDF notes</strong></summary>
+### Today, campus rooms and PDF notes
 
 <p align="center">
   <a href="docs/design/previews/dashboard-dark.png"><img width="32%" src="docs/design/previews/dashboard-dark.png" alt="Today showing the next two classes, rooms and upcoming assignments"></a>
@@ -222,10 +221,7 @@ also covers the [weekly schedule](docs/design/previews/schedule-week-phone.png),
 [GPA simulator](docs/design/previews/academic-planner-phone.png) and
 [phone motion](docs/design/PHONE-MOTION.md).
 
-</details>
-
-<details>
-<summary><strong>Free time, exam revision and offline downloads</strong></summary>
+### Free time, exam revision and offline downloads
 
 <p align="center">
   <a href="docs/design/previews/free-time-results-390-phone.png"><img width="32%" src="docs/design/previews/free-time-results-390-phone.png" alt="Free-time finder showing two study windows between saved commitments"></a>
@@ -235,10 +231,7 @@ also covers the [weekly schedule](docs/design/previews/schedule-week-phone.png),
 
 These previews use sample courses and study commitments.
 
-</details>
-
-<details>
-<summary><strong>UIT Forum, UIT Assistant and UMA</strong></summary>
+### UIT Forum, UIT Assistant and UMA
 
 <p align="center">
   <a href="docs/design/forum-reading-ux/reading-icpc-390.png"><img width="32%" src="docs/design/forum-reading-ux/reading-icpc-390.png" alt="UIT Forum reader showing the public 2026 ICPC announcement"></a>
@@ -251,5 +244,3 @@ The [Forum reader](docs/design/FORUM-READING-UX.md) shows [public topic 163707](
 The [UIT Assistant](docs/design/assistant/CHAT.md) and
 [UMA](docs/design/UMA.md) previews replay recorded responses. All three screens
 were rendered with the app’s Compose UI on Robolectric API 35.
-
-</details>

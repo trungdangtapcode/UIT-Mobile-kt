@@ -12,6 +12,7 @@ import vn.edu.uit.mobile.data.*
 import vn.edu.uit.mobile.domain.*
 import vn.edu.uit.mobile.forum.ForumViewModel
 import vn.edu.uit.mobile.schedule.RevisionViewModel
+import vn.edu.uit.mobile.schedule.RoomScheduleViewModel
 import vn.edu.uit.mobile.schedule.ScheduleViewModel
 import vn.edu.uit.mobile.schedule.WorkloadViewModel
 
@@ -27,6 +28,7 @@ internal fun workspaceModule() = module {
     single<AssistantRepository> { get<UitGraph>().assistant }
     single<StudyAiRepository> { get<UitGraph>().studyAi }
     single<AnnouncementRepository> { get<UitGraph>().announcements }
+    single<RoomScheduleRepository> { get<UitGraph>().roomSchedule }
     single<ForumRepository> { get<UitGraph>().forum }
     single<KnowledgeRepository> { get<UitGraph>().knowledge }
     single<ReadingRepository> { get<UitGraph>().reading }
@@ -40,6 +42,7 @@ internal fun workspaceModule() = module {
     viewModel { StudentProfileViewModel(get(), get()) }
     viewModel { DashboardViewModel(get()) }
     viewModel { ScheduleViewModel(get(), get(), get()) }
+    viewModel { RoomScheduleViewModel(get()) }
     viewModel { WorkloadViewModel(get(), get(), get(), sync = get<PortalRepository>().syncState) }
     viewModel { (workload: WorkloadViewModel) -> RevisionViewModel(get(), workload) }
     viewModel { CoursesViewModel(get()) }

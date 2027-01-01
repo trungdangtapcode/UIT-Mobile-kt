@@ -39,6 +39,7 @@ class UitGraph(context: Context) {
     val practice: PracticeRepository = LocalPracticeRepository(practiceStorage, accounts)
     val knowledge: KnowledgeRepository = LocalKnowledgeRepository(knowledgeStorage, accounts)
     val announcements: AnnouncementRepository = createAnnouncementRepository(app)
+    val roomSchedule: RoomScheduleRepository = createRoomScheduleRepository(app)
     val forum: ForumRepository = createForumRepository(app)
     val reading: ReadingRepository = LocalReadingRepository(readingStorage, accounts)
     val studyAi = ConnectedStudyAiRepository(studyStorage, accounts, chatGptReturnUri = "uitmobile-chatgpt://${app.packageName}/return")

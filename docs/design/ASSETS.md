@@ -29,6 +29,40 @@ versions supporting Compose blur, the masthead image uses an 8dp blur. Older
 versions retain the background fade and reduced image opacity even when the
 platform cannot apply the blur.
 
+## Repository banner
+
+The [README banner](uit-mobile-banner.webp) is an AI-generated illustration of
+UIT's main building. OpenAI ImageGen used the [bundled campus photograph](../../core/designsystem/src/main/res/drawable-nodpi/uit_campus.jpg)
+credited above as an architectural reference. The 2172 × 724 WebP is used only in
+the README. All phone images in the README are existing Compose renders.
+
+<details>
+<summary>ImageGen prompt</summary>
+
+Design a finished ultra-wide landscape 3:1 masthead banner for the GitHub README
+of a native Android app called UIT Mobile. Use the attached photograph purely as
+the architectural reference for the University of Information Technology in Ho Chi
+Minh City. Create original, refined, hand-drawn editorial artwork, like a
+contemporary Vietnamese university screenprint travel poster at blue hour.
+Preserve the unmistakable silhouette of the curved turquoise glass tower, its
+white vertical core on the left and exterior spiral stairs on the far right, the
+low campus wing, sidewalk and leafy tree line. Position this detailed building on
+the right half with visible roof and base. Delicate ink linework, luminous blue
+and teal window grid with a few warm amber lit windows, dramatic dark foliage
+framing the bottom right, cyan-blue cloud silhouettes, pale apricot sunrise disc
+behind the building. Midnight navy sky on the left flowing seamlessly into rich
+UIT blue at right, a very subtle tactile silkscreen grain. Precise, minimal,
+strongly graphic, architectural. Left-align one large single line of crisp, white,
+bold Swiss grotesk type on the dark negative space in the left 45%, vertically
+centered with generous margin: "UIT Mobile". Exactly that capitalization and
+spelling. Add no subtitle and no other text anywhere, no badges, no icons, no
+logos, no letters on the building, no devices, no interface mockups, no circuitry,
+no neon, no flares, no ornamental framing, no watermark, no borders or margin.
+Full bleed, premium, calm, clean, readable even at a small mobile width. Make the
+whole composition as wide as possible, ideally 3:1.
+
+</details>
+
 ## Typography
 
 IBM Plex Sans Regular/Medium/SemiBold and IBM Plex Mono Regular are bundled from

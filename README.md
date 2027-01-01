@@ -1,281 +1,233 @@
-# UIT Mobile
+<h1 align="center">
+  <img src="docs/design/uit-mobile-banner.webp" width="100%" alt="UIT Mobile">
+</h1>
 
-A standalone Android phone app for UIT Moodle and the current UIT student portal.
-The app builds from this repository and connects directly to the UIT services.
-Read the [Privacy Policy](https://trungdangtapcode.github.io/uit-mobile/privacy/) or the
-[Vietnamese version](https://trungdangtapcode.github.io/uit-mobile/privacy/vi/). The
-[repository copy](docs/PRIVACY-AND-TERMS.md) is available alongside the
-[proposed Terms of Use](docs/TERMS-OF-USE.md).
-See [NOTICE](NOTICE) for third-party attributions and the
-[implementation plan](docs/plan/README.md) for the project's original design.
-For the course project, start with the [SE114 installation, demo and code walkthrough](docs/SE114.md).
-The [SE114 Deep Links seminar](docs/seminars/se114-deep-links/README.md)
-includes the slides, Beamer sources, teaching notes, and phone demonstration.
+<p align="center">
+  <strong>Find your next class, check deadlines and read PDFs offline.</strong><br>
+  A student-built Android app for UIT.
+</p>
 
-The app has five destinations: Today, Schedule, Courses, Deadlines & Inbox, and
-Academic. It supports current UIT SSO and linked undergraduate/graduate legacy
-Moodle accounts. Courses and Portal use a temporary sign-in WebView. The
-separate Forum sign-in form handles credentials in memory. Moodle and UIT
-Portal sessions are encrypted with an Android Keystore AES-256-GCM
-key before being stored in DataStore.
+<p align="center">
+  <a href="#build-and-run"><img alt="Android 8.0+" height="18" src="https://img.shields.io/badge/Android-8.0%2B-08765B?style=flat-square&amp;logo=android&amp;logoColor=white"></a>
+  <a href="gradle/libs.versions.toml"><img alt="Kotlin 2.1.20" height="18" src="https://img.shields.io/badge/Kotlin-2.1.20-7047C9?style=flat-square&amp;logo=kotlin&amp;logoColor=white"></a>
+  <a href="core/designsystem/"><img alt="Jetpack Compose" height="18" src="https://img.shields.io/badge/Jetpack_Compose-1669BC?style=flat-square&amp;logo=jetpackcompose&amp;logoColor=white"></a>
+  <a href="core/designsystem/"><img alt="Material 3" height="18" src="https://img.shields.io/badge/Material_3-345BA3?style=flat-square&amp;logo=materialdesign&amp;logoColor=white"></a>
+  <a href="core/network/"><img alt="Ktor 3.1.2" height="18" src="https://img.shields.io/badge/Ktor-3.1.2-6146A8?style=flat-square&amp;logo=ktor&amp;logoColor=white"></a>
+  <a href="core/database/"><img alt="Room 2.7.1" height="18" src="https://img.shields.io/badge/Room-2.7.1-006C79?style=flat-square&amp;logo=sqlite&amp;logoColor=white"></a>
+  <a href="app/src/main/kotlin/vn/edu/uit/mobile/WorkspaceModule.kt"><img alt="Koin 4.0.4" height="18" src="https://img.shields.io/badge/Koin-4.0.4-006A70?style=flat-square"></a>
+</p>
 
-## Interface and previews
+<p align="center">
+  <a href="#build-and-run">Build</a> ·
+  <a href="docs/design/README.md">Gallery</a> ·
+  <a href="#architecture">Code</a> ·
+  <a href="docs/se114/README.md">SE114</a> ·
+  <a href="#privacy-and-account-access">Privacy</a>
+</p>
 
-To read the policy offline before signing in, tap the profile icon and choose
-**Privacy policy**. If you have already connected an account, open the settings
-icon in Profile and choose **Privacy policy**. The reader includes shortcuts to
-the data removal instructions and the developer contact.
+<p align="center">
+  <a href="docs/design/previews/dashboard-dark.png"><img width="32%" src="docs/design/previews/dashboard-dark.png" alt="Today showing the next two classes, rooms and upcoming assignments"></a>
+  <a href="docs/design/previews/room-schedule-day-390-phone.png"><img width="32%" src="docs/design/previews/room-schedule-day-390-phone.png" alt="Campus rooms with building B selected and day, week and room filters"></a>
+  <a href="docs/design/previews/reading-pinned-page-390-phone.png"><img width="32%" src="docs/design/previews/reading-pinned-page-390-phone.png" alt="Course PDF reader with a note pinned to a graph traversal diagram"></a>
+</p>
 
-Tap the toolbar account icon to view the linked student's **Profile**, including
-personal, family, academic, health and insurance information. Account management
-and appearance settings are available through the profile's settings button.
-See [student profile](docs/STUDENT-PROFILE.md) for account selection and memory-only
-handling of these details.
-Uploaded profile documents can be opened in an in-app image viewer with pinch
-zoom, double-tap, pan and fit controls. Scan images stay in memory while viewing.
+<p align="center">
+  <b>Today</b> &nbsp;·&nbsp; <b>Campus rooms</b> &nbsp;·&nbsp; <b>PDF notes</b><br>
+  <sub>390 dp Compose previews with sample data. Select any screen to see it at full size.</sub>
+</p>
 
-Academic also includes read-only **Tuition**, **Procedures** and **Graduation**
-views using the linked UIT Portal session. See [student services](docs/STUDENT-SERVICES.md)
-for behavior, offline caching and validation. No applications or payments are sent
-by these new views.
+## A day at UIT
 
-The Compose interface is designed for portrait Android phones at 360dp, 390dp
-and 412dp widths. It uses UIT blue, the transparent lotus/orbit emblem, bundled
-IBM Plex fonts and a subtle campus background. Frames keep three small cut corners
-and a larger physical bottom-right cut.
+UIT Mobile connects directly to Moodle and UIT Portal. Saved schedules, downloaded
+materials and personal study plans stay available between connections. The interface
+starts in Vietnamese with dark mode and device colors enabled. Switch to
+[English](docs/I18N.md) in **Account → Settings → Language**.
 
-Dark appearance and Device colors are enabled by default when no preference has
-been saved. Android 12+ derives colors from the device wallpaper; earlier Android
-versions use the UIT dark palette. Explicitly saved appearance choices are retained.
+| Open | What you can do |
+| --- | --- |
+| **Today** | See your next class and approaching deadlines, read [official announcements](docs/OFFICIAL-ANNOUNCEMENTS.md) or add a [home screen widget](docs/HOME-WIDGETS.md). |
+| **Schedule** | Check classes, exams and make-up sessions. Look up a room by building, floor or teaching period. [Find time to study](docs/FREE-TIME-FINDER.md), [export a calendar](docs/CALENDAR-EXPORT.md) or [share a timetable image](docs/TIMETABLE-IMAGE-SHARING.md). |
+| **Courses** | [Download a section](docs/OFFLINE-DOWNLOADS.md), [annotate a PDF](docs/COURSE-READING.md), [bookmark a resource](docs/BOOKMARKS.md) or search inside selected files with [local BM25](docs/COURSE-RETRIEVAL.md). |
+| **Inbox** | Check outstanding work, read messages and browse [UIT Forum](docs/FORUM.md). [Assignment reminders](docs/ASSIGNMENT-REMINDERS.md) group pending work due in the next seven days. |
+| **Academic** | Review grades, explore a GPA scenario and check [tuition, procedures and graduation](docs/STUDENT-SERVICES.md). Open the account icon for your [student profile](docs/STUDENT-PROFILE.md). |
 
-Five bottom destinations share a single-column phone layout: daily timetable and
-submissions, Day/Week/Month scheduling, course materials, deadlines/messages and
-academic records. Conversations open as a separate phone view with Back navigation.
+Open **Schedule → Campus rooms** for the public Portal timetable. An empty slot
+doesn't guarantee access to the room or permission to book it.
 
-**UIT Forum** opens from Inbox. Browse public categories as a guest, search
-for a reply, navigate long topics and retain local saves and reading positions.
-The separate [Forum account](docs/FORUM-ACCOUNTS.md) controls member actions.
-Moodle and Portal sessions are not forwarded to Forum. See the
-[Forum reader](docs/FORUM.md) and [remaining parity checks](docs/research/UIT-FORUM-PARITY.md).
+<details>
+<summary><strong>More screenshots · weekly schedule, course files and GPA planning</strong></summary>
 
-Two home screen widgets show the next class or today's remaining classes and the
-closest deadline from saved data. Add them through **Account icon → Settings →
-Home screen widgets**, or the launcher's widget picker. See [home screen widgets](docs/HOME-WIDGETS.md)
-for resizing, offline behavior and background update limits.
+<p align="center">
+  <a href="docs/design/previews/schedule-week-phone.png"><img width="32%" src="docs/design/previews/schedule-week-phone.png" alt="Weekly class schedule with an assignment deadline"></a>
+  <a href="docs/design/previews/course-materials-phone.png"><img width="32%" src="docs/design/previews/course-materials-phone.png" alt="Course materials grouped by section with a downloadable handbook"></a>
+  <a href="docs/design/previews/academic-planner-phone.png"><img width="32%" src="docs/design/previews/academic-planner-phone.png" alt="Academic tab with a local GPA projection below the transcript"></a>
+</p>
 
-Courses includes optional **Analyze assignment & checklist** and **Ask course
-text** workflows. They use explicitly selected saved descriptions or pasted text,
-direct OpenAI access (the default) or an optional HTTPS gateway, with inspectable
-source quotes. Direct mode uses a personal API key entered on the phone and needs
-no hosted backend. Personal checklists
-are saved locally. Verified offline documents include basic PDF text and notebook
-source extraction, with format/size limits. See
-[Study AI setup and limits](docs/STUDY-AI.md).
+These light-theme examples use sample records. The GPA planner keeps projections
+separate from grades reported by the university. The [phone gallery](docs/design/README.md)
+also covers compact screens, larger text and [motion](docs/design/PHONE-MOTION.md).
 
-[Course passage search (#52)](docs/COURSE-RETRIEVAL.md) adds local BM25 over selected
-verified downloads, exact cell/line source inspection and experimental opt-in
-Direct semantic/RRF modes. See [measured research](docs/research/COURSE-RETRIEVAL.md)
-and [the original remaining gates](docs/research/SEMANTIC-COURSE-SEARCH.md#november-5-implementation-increment).
-Issue #52 remains open for page-aware PDF navigation and broader evaluation.
+</details>
 
-[UIT Assistant](docs/UIT-ASSISTANT.md) supports two ways to check an answer.
+<details>
+<summary><strong>More screenshots · UIT Forum, UIT Assistant and UMA</strong></summary>
 
-- **Public UIT sources** can search selected feeds, CTSV archives and the public
-  Forum. Without an AI connection, online workspaces show original excerpts and
-  dates. A configured AI service can summarize public evidence. A [pinned Forum
-  topic](docs/FORUM-AI.md) stays within its selected post window.
-- **My UIT data** uses a chosen account and explicit permissions for grades,
-  classes, deadlines or tuition. Questions and calculations run on the phone
-  without an AI key. Reported grades and editable what-if results are separate.
+<p align="center">
+  <a href="docs/design/forum-reading-ux/reading-icpc-390.png"><img width="32%" src="docs/design/forum-reading-ux/reading-icpc-390.png" alt="UIT Forum reader showing the public 2026 ICPC announcement"></a>
+  <a href="docs/design/assistant/chat/assistant-chat-answer-390.png"><img width="32%" src="docs/design/assistant/chat/assistant-chat-answer-390.png" alt="UIT Assistant citing public sources in a scholarship summary"></a>
+  <a href="docs/design/previews/uma/uma-chat-390.png"><img width="32%" src="docs/design/previews/uma/uma-chat-390.png" alt="UMA explaining scholarship requirements with the account identity hidden"></a>
+</p>
 
-See the [real-source questions](docs/UIT-ASSISTANT-LIVE-TESTS.md) and
-[measured results](docs/research/ASSISTANT-DISCOVERY-EVALUATION.md) for the
-tested cases, source coverage and remaining device and provider checks.
+The [Forum reader](docs/design/FORUM-READING-UX.md) shows [public topic 163707](https://forum.uit.edu.vn/t/163707),
+[captured on November 5, 2026 at 09:57 UTC](docs/design/forum-reading-ux/provenance.json).
+The [UIT Assistant](docs/design/assistant/CHAT.md) and
+[UMA](docs/design/UMA.md) previews replay recorded responses. All three screens
+were rendered with the app’s Compose UI on Robolectric API 35.
 
-**Knowledge maps** creates an editable concept map from explicitly selected
-course text, with labeled directed relationships and inspectable source copies.
-Reviewed maps reopen offline. See [usage, limits and phone/model evidence](docs/KNOWLEDGE-MAPS.md).
-
-**AI quiz & flashcards** creates an editable, source-linked draft from explicitly
-selected cached text. Save reviewed sets for offline practice, inspect historical
-evidence and track multiple-choice correctness separately from flashcard recall.
-See [practice setup and data boundaries](docs/AI-PRACTICE.md) and the
-[evaluation record](docs/AI-PRACTICE-EVALUATION.md). Human semantic quality review
-of the synthetic evaluation fixtures is still pending.
-
-See the [phone preview gallery](docs/design/README.md) and
-[mobile scope](docs/design/MOBILE.md). Previews render on a rootless server without
-an emulator. Older layout experiments are historical, not current product targets.
+</details>
 
 ## Build and run
 
-Use JDK 21, Android SDK platform 36 and build tools 35.0.0. The checked-in Gradle
-wrapper downloads Gradle 8.11.1 and verifies its SHA-256 checksum. Android 8.0
-(API 26) or newer is required on the device.
-
-Set `ANDROID_HOME` to your SDK directory, or create an untracked `local.properties`:
-
-```properties
-sdk.dir=/absolute/path/to/Android/Sdk
-```
+Use **JDK 21**, **Android SDK Platform 36** and **Build Tools 35.0.0**. The
+[Gradle wrapper](gradle/wrapper/gradle-wrapper.properties) pins Gradle 8.11.1.
+Set `ANDROID_HOME` to your SDK directory or put `sdk.dir=/absolute/path/to/Android/Sdk`
+in an untracked `local.properties` file.
 
 ```sh
+git clone https://github.com/trungdangtapcode/UIT-Mobile-kt.git
+cd UIT-Mobile-kt
 ./gradlew :app:assembleDebug
-./gradlew :app:installDebug
 ```
 
-Open **Account icon → Settings → Sign in with UIT SSO**. The browser
-captures Moodle identity, then connects UIT Portal using the same SSO session. Legacy
-accounts use separate login sessions. Grant notification permission when offered.
-No real credentials, captured cookies, or API tokens are included in this project.
+Install `app/build/outputs/apk/debug/app-debug.apk` on an Android 8.0+ phone.
+With USB debugging enabled and the device authorized, run `./gradlew :app:installDebug`.
+On Windows, use `gradlew.bat`. For a separate preview package alongside an existing
+installation, use `./gradlew :app:installDebug -PpreviewInstall=true`.
 
-The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+### Try it without an account
 
-For rootless SSH development, ADB tunneling, breakpoint debugging, and the limits
-of Compose Live Edit, see [Debugging over SSH](docs/DEBUGGING.md).
-The current command-line workflow builds and installs a debug APK; a live-update
-development environment has not been configured.
+1. Open **Schedule → Find free time**. Set the window to 08:00–18:00, the minimum to 60 minutes and the buffer to 15 minutes.
+2. Add one personal block from 12:00 to 13:00. With no other commitments, the two gaps are **08:00–11:45** and **13:15–18:00**.
+3. Choose **Save blocks on this device**, close the planner and reopen it. Change the start to 11:30 and the first gap now ends at **11:15**.
+
+Finish the exercise before linking an account. Changing the set of accounts clears
+the previous planner’s saved blocks. To sync university records, open the account
+icon and select **Sign in with UIT SSO**. Legacy Moodle accounts sign in separately.
+
+## Study tools and assistants
+
+- **Plan revision.** Compare [workload](docs/WORKLOAD.md) with available time, then
+  build an editable [exam revision plan](docs/EXAM-REVISION.md). Locked sessions
+  stay in place and the planner shows any study time it could not schedule.
+- **Search UIT.** [UIT Assistant](docs/UIT-ASSISTANT.md) can show dated excerpts
+  from selected public notices and Forum posts without an AI key. An optional model
+  can summarize those sources or a [selected topic](docs/FORUM-AI.md).
+- **Ask about your records.** [My UIT data](docs/STUDENT-ASSISTANT.md) uses the
+  account and permissions you choose. Grade calculations and personal questions
+  run on the phone.
+- **Study from a document.** Select text for [assignment checklists](docs/STUDY-AI.md),
+  [knowledge maps](docs/KNOWLEDGE-MAPS.md), [quizzes and flashcards](docs/AI-PRACTICE.md)
+  or [code explanations](docs/CODE-TUTOR.md). Check generated material against the
+  cited passages. Code suggestions are previews and never execute in the app.
+- **Talk to UIT’s official assistant.** [UMA](docs/UMA.md) uses its own UIT SSO
+  session and sends questions directly to the university’s service.
+
+For optional model features, choose an [eligible ChatGPT account](docs/CHATGPT-PLAN.md),
+a personal OpenAI key or an HTTPS gateway. Check [what leaves the device](docs/STUDY-AI.md)
+before sharing study material.
+
+## Architecture
+
+A single Activity hosts Jetpack Compose screens. Koin supplies their ViewModels,
+which handle user actions and publish [UI state and one-time effects](core/designsystem/src/main/kotlin/vn/edu/uit/mobile/designsystem/Mvi.kt).
+Repositories coordinate saved data with service-specific network clients.
+
+| Layer | Start here |
+| --- | --- |
+| App shell | [MainActivity](app/src/main/kotlin/vn/edu/uit/mobile/MainActivity.kt) receives intents. [WorkspaceScreen](app/src/main/kotlin/vn/edu/uit/mobile/WorkspaceScreen.kt) selects a destination. |
+| Features | [Dashboard](feature/dashboard/), [schedule](feature/schedule/), [courses and inbox](feature/courses/), [academic](feature/academic/), [accounts](feature/auth/) and [Forum](feature/forum/) share the [design system](core/designsystem/). |
+| Domain | [Kotlin rules](core/domain/) combine schedules, compute gaps and apply grade and reminder policies. |
+| Data | [Repositories](core/data/) connect [Room](core/database/), [session storage](core/auth/) and [network clients](core/network/). |
+
+<details>
+<summary><strong>Sync, submissions and offline behavior</strong></summary>
+
+- The timetable uses `Asia/Ho_Chi_Minh`, ten lesson periods and four exam shifts.
+  Cancellations match the class, date and overlapping periods.
+- Screens read saved snapshots first. If part of a refresh fails, affected data
+  keeps its stale label. Retry the calendar from Today, Schedule or Inbox.
+- Downloads are checked for login pages, streamed to temporary files, hashed and
+  renamed atomically. A restricted FileProvider shares verified local copies.
+  Removing an account deletes its cached materials.
+- File uploads require confirmation. Moodle may still require a final submission
+  step. Private messages are never retried automatically.
+- Authenticated requests stay on their service’s HTTPS origin. The client checks
+  redirects before attaching cookies and never replays writes on 307 or 308.
+- WorkManager respects network and battery conditions. Successful assignment scans
+  and reminder attempts are spaced at least eight hours apart per account. Actual
+  delivery time depends on Android.
+
+</details>
+
+## Privacy and account access
+
+UIT Mobile is an independent student project at the University of Information
+Technology, VNU-HCM. Moodle and Portal share the
+[SSO browser flow](docs/AUTHENTICATION.md) and issue separate sessions. The app
+encrypts these sessions using AES-GCM with an Android Keystore key before writing
+them to DataStore. [Forum member actions](docs/FORUM-ACCOUNTS.md) require a separate
+Forum session. Tuition, procedures and graduation views are read-only.
+
+Read the policy offline from **Account → Privacy policy**, or **Profile → Settings**
+if you have already signed in.
+
+[Privacy policy](https://trungdangtapcode.github.io/uit-mobile/privacy/) ·
+[Vietnamese policy](https://trungdangtapcode.github.io/uit-mobile/privacy/vi/) ·
+[Repository copy](docs/PRIVACY-AND-TERMS.md) · [Proposed terms](docs/TERMS-OF-USE.md)
 
 ## Verification
 
 ```sh
-# JVM protocol, security, parser and domain tests, without an Android SDK
+# Kotlin and protocol checks without an Android SDK
 ./gradlew -Pheadless test check
 
-# Full Android build, Room/MVI/repository tests, Android lint and static checks
+# Android build, tests, lint and static checks
 ./gradlew :app:assembleDebug check
-
-# Apply the Kotlin formatter
-./gradlew -Pheadless formatKotlin
 ```
 
-JUnit 5 covers pure Kotlin modules. Android unit tests use JUnit 4, Robolectric,
-coroutines-test and Turbine. Static checks include ktlint, Detekt's coroutine and
-potential-bug rules, and a dependency-boundary check. Room exports its versioned
-schema under `core/database/schemas/`.
+JVM tests use JUnit 5. Android unit tests use JUnit 4, Robolectric and Turbine.
+See [host-side testing](docs/HOST-ANDROID-TESTING.md), [debugging over SSH](docs/DEBUGGING.md)
+and the [CI policy](docs/CI.md). The [implementation notes](docs/IMPLEMENTATION.md)
+distinguish test fixtures from live reads. Device-specific behavior, legacy logins,
+Moodle write permissions and [Forum parity](docs/research/UIT-FORUM-PARITY.md)
+still need verification.
 
-See [testing without a local Android device](docs/HOST-ANDROID-TESTING.md) for
-Compose image rendering, authorized live integration on the host JVM, SSH
-environment-variable tips and the distinction from CI emulator/device tests.
+<details>
+<summary><strong>Algorithms, evaluation and developer references</strong></summary>
 
-## Behavior
+- [Workload formulas](docs/WORKLOAD-ALGORITHM.md) and [revision scheduling](docs/EXAM-REVISION-ALGORITHM.md)
+- [Workspace search](docs/UNIFIED-SEARCH.md), [course search storage](docs/COURSE-SEARCH-STORAGE.md), [retrieval evaluation](docs/research/COURSE-RETRIEVAL.md) and [semantic search limits](docs/research/SEMANTIC-COURSE-SEARCH.md)
+- [Public-source test questions](docs/UIT-ASSISTANT-LIVE-TESTS.md) and [measured results](docs/research/ASSISTANT-DISCOVERY-EVALUATION.md)
+- [PDF reading](docs/COURSE-READING-EVIDENCE.md), [AI practice](docs/AI-PRACTICE-EVALUATION.md) and [Code Tutor](docs/CODE-TUTOR-EVALUATION.md) verification
+- [Phone design](docs/design/MOBILE.md), [original implementation plan](docs/plan/README.md) and [PR history](docs/STACKED-PRS.md)
 
-* Screens observe Room snapshots immediately. A partial refresh keeps earlier
-  deadlines for failed months and news for failed course forums. Stale items
-  remain labeled until a successful read replaces them. Calendar retry is
-  available from Today, Schedule and Inbox.
-* [Phone motion](docs/design/PHONE-MOTION.md) shows date changes, selected
-  tabs and the return from a Forum topic. The system animation duration scale
-  controls transitions.
-* Authenticated requests are restricted to HTTPS and their exact portal origin.
-  Every redirect is checked before cookies are attached. A 303 after a write is
-  followed with GET; writes are never replayed across 307/308 redirects.
-* Files are inspected for login HTML before writing, streamed to a temporary file,
-  hashed with SHA-256, and renamed atomically. Verified local copies can be opened
-  offline through a restricted FileProvider. Account removal deletes its cache.
-* The schedule uses `Asia/Ho_Chi_Minh`, UIT's ten lesson periods and four exam
-  shifts. Cancellation notices match the exact class, date and overlapping
-  periods. Make-up sessions, exams and Moodle deadlines appear together.
-* File uploads require a confirmation dialog. The action uploads and saves the
-  file; assignments configured with a separate final submission step still need
-  that step in Moodle. Private messages are never automatically retried.
-* WorkManager refreshes periodically with network and battery constraints.
-  [Unsubmitted assignment reminders](docs/ASSIGNMENT-REMINDERS.md) verify Moodle
-  status for deadlines within seven days and group alerts on an eight-hour
-  checkpoint per account. Room persists the cadence. Other academic reminders
-  retain their 24-hour/1-hour windows. Android controls actual execution time;
-  these are opportunistic notifications, not exact alarms.
+Run `./gradlew -Pheadless formatKotlin` to apply the formatter. Room schemas are
+versioned under [core/database/schemas](core/database/schemas/).
 
-## Validation limits
+</details>
 
-The implementation is tested against deterministic fixtures and mocked HTTP,
-including cases ported from the CLI's tests. Authenticated Moodle-to-Portal SSO
-and current academic response schemas were checked with an authorized UIT account.
-See [authentication and Android compatibility](docs/AUTHENTICATION.md) for the flow,
-scoped TLS compatibility fix, native WebView smoke test and validation boundaries.
-Legacy DAA fixtures remain synthetic Drupal examples. Moodle write permissions,
-legacy sign-in and behavior on individual phone models still need validation.
-No live submissions or messages were sent during implementation.
+## SE114 project
 
-Unavailable Moodle student AJAX methods fall back to supported HTML parsers;
-unsupported writes and inbox capabilities report a typed error rather than
-inventing a successful response. Optional OEP integration and an iOS target are
-not enabled. The reusable core is JVM Kotlin; the shipping shell is Android.
+[Installation and six-minute demo](docs/SE114.md) ·
+[Report and oral defense](docs/se114/README.md) ·
+[Kotlin directory guide](docs/se114/SE114-Code-Guide.pdf) ·
+[Deep Links seminar](docs/seminars/se114-deep-links/README.md)
 
-See [implementation coverage](docs/IMPLEMENTATION.md) for module responsibilities,
-test coverage and remaining live validation.
+The report covers the v9 submission. The campus room schedule was added afterward.
 
-## Contributing and history
+## Contributing and license
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), the [commit contract](docs/COMMIT-CONTRACT.md)
-and the [initial history reconstruction](docs/HISTORY.md).
-
-## Calendar export
-
-Schedule exports selected saved events as an `.ics` file through Android's document picker. See [setup and limits](docs/CALENDAR-EXPORT.md).
-
-## Free-time finder
-
-Schedule finds candidate gaps between saved commitments and temporary personal
-blocks, with configurable duration and travel buffers. It runs entirely on the
-phone. See [behavior and limits](docs/FREE-TIME-FINDER.md).
-
-## Workspace search
-
-The toolbar searches saved course, material, assignment and notice metadata locally.
-See [search scope and account isolation](docs/UNIFIED-SEARCH.md) and
-[explicitly selected file-body retrieval](docs/COURSE-RETRIEVAL.md).
-
-## Offline course packs
-
-Courses can queue selected saved section files with Wi-Fi controls, per-file
-retry/cancellation and verified offline copies. See [download behavior and limits](docs/OFFLINE-DOWNLOADS.md).
-
-## Saved items
-
-Courses and workspace search offer a local bookmark collection for course content,
-assignments, attributable notices, Moodle discussions and official UIT links.
-Bookmarks stay separate for each account and do not download files or synchronize
-Forum bookmark settings. See [local bookmarks](docs/BOOKMARKS.md).
-
-## Timetable image sharing
-
-Schedule previews a one-to-seven-day PNG of saved classes with course, room and
-identity visibility choices before opening Android sharing. See
-[image contents, privacy and temporary copies](docs/TIMETABLE-IMAGE-SHARING.md).
-
-## Configurable workload
-
-Schedule compares entered remaining-study estimates with recorded capacity before
-upcoming cutoffs. Weekday windows, budgets, session minimums, buffers, finish lead,
-freshness and source selection are editable and stored locally. See
-[usage and ownership](docs/WORKLOAD.md) and the
-[algorithm, formulas and limitations](docs/WORKLOAD-ALGORITHM.md).
-
-## Exam revision planner
-
-Schedule builds editable local revision-session drafts for selected DAA/Portal
-exams. Topics share the teaching account's budget; completed/locked sessions are
-preserved and unplaced effort remains explicit. See [usage](docs/EXAM-REVISION.md),
-the [constructive algorithm](docs/EXAM-REVISION-ALGORITHM.md) and
-[stacked PR landing order](docs/STACKED-PRS.md).
-
-## AI Code Tutor
-
-Courses explains explicitly selected code, including individual saved notebook
-cells, with numbered evidence, progressive hints and unexecuted test ideas.
-Generated edits stay preview-only. Direct personal-key and optional gateway modes
-share the existing AI connection. See [usage and limits](docs/CODE-TUTOR.md),
-[phone/provider evidence](docs/CODE-TUTOR-EVALUATION.md) and the
-[stacked PR order](docs/STACKED-PRS.md).
-
-## Course PDF reading
-
-Read verified course PDFs in the app, resume the saved page/zoom, bookmark pages
-and keep page-linked pin notes. Export reading data as a separate JSON file; the
-original PDF stays unchanged. See [usage, privacy and limits](docs/COURSE-READING.md)
-and [phone/native verification](docs/COURSE-READING-EVIDENCE.md).
-
-The [official UMA integration](docs/UMA.md) provides UIT SSO chat without an OpenAI
-API key, with native sources, citations, academic display blocks and an explicit
-privacy boundary. See the [actual-source phone review](docs/design/UMA.md).
+Read [Contributing](CONTRIBUTING.md), the [commit contract](docs/COMMIT-CONTRACT.md)
+and the [initial history notes](docs/HISTORY.md). The source code uses the
+[MIT license](LICENSE). See [NOTICE](NOTICE) and [asset credits](docs/design/ASSETS.md)
+for the UIT identity, campus artwork, fonts and third-party terms.

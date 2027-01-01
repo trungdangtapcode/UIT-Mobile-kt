@@ -33,6 +33,7 @@ appearance choices remain unchanged.
 | Screen | Preview |
 | --- | --- |
 | Class schedule | [Day](previews/schedule-phone.png) · [Week agenda](previews/schedule-week-phone.png) · [Month](previews/schedule-month-phone.png) |
+| Campus rooms | [Day](previews/room-schedule-day-390-phone.png) · [Week](previews/room-schedule-week-390-phone.png) · [Room details](previews/room-schedule-sheet-360-phone.png) · [Month with larger text](previews/room-schedule-month-location-412-large-phone.png) |
 | Offline downloads | [390dp](previews/downloads-390-phone.png) · [Section pack](previews/downloads-pack-390-phone.png) · [360dp queue](previews/downloads-queue-360-phone.png) · [412dp larger text](previews/downloads-412-large-text-phone.png) |
 | Local bookmarks | [390dp collection](previews/bookmarks-390-phone.png) · [360dp unavailable source](previews/bookmarks-unavailable-360-phone.png) · [412dp Vietnamese/larger text](previews/bookmarks-412-vietnamese-large-text-phone.png) · [Search pin actions](previews/bookmarks-search-390-phone.png) · [Restored filters after navigation](previews/bookmarks-return-390-phone.png) |
 | Timetable image sharing | [390dp preview](previews/timetable-image-preview-390-phone.png) · [360dp empty date](previews/timetable-image-empty-360-phone.png) · [412dp Vietnamese/larger text](previews/timetable-image-privacy-412-vietnamese-phone.png) · [Actual shared PNG, synthetic data](previews/timetable-shared-image.png) |

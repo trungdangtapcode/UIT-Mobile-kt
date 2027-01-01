@@ -1,0 +1,43 @@
+{
+  "package": "vn.edu.uit.mobile",
+  "versionCode": 9,
+  "versionName": "0.1.8",
+  "minSdk": 26,
+  "targetSdk": 36,
+  "debuggable": false,
+  "allowBackup": false,
+  "cleartext": false,
+  "permissions": [
+    "android.permission.INTERNET",
+    "android.permission.ACCESS_NETWORK_STATE",
+    "android.permission.POST_NOTIFICATIONS",
+    "android.permission.RECEIVE_BOOT_COMPLETED",
+    "android.permission.WAKE_LOCK",
+    "android.permission.FOREGROUND_SERVICE",
+    "vn.edu.uit.mobile.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+  ],
+  "bundletool": "1.17.2",
+  "bundleValidationPassed": true,
+  "uploadCertificateMatchesV8": true,
+  "derivedApk": "Local universal APK (test signing) verified using apksigner and zipalign. No Play installation inferred.",
+  "minimumLoadAlignment": {
+    "lib/arm64-v8a/libandroidx.graphics.path.so": 16384,
+    "lib/arm64-v8a/libdatastore_shared_counter.so": 16384,
+    "lib/x86_64/libandroidx.graphics.path.so": 16384,
+    "lib/x86_64/libdatastore_shared_counter.so": 16384
+  },
+  "aabSha256": "89e80998a2b141e770f1170a41c073eee1498208bfd0056d81472f628b457421",
+  "preview": {
+    "tests": 3,
+    "id": "vn.edu.uit.mobile.preview",
+    "versionCode": 9,
+    "versionName": "0.1.8-SE114-v9",
+    "signatureVerified": true,
+    "alignmentChecked": true,
+    "registeredLinkHost": "trungdangtapcode.github.io",
+    "sha256": "be80a333fd764e3e236aab7a97b5b901f1466ab5e5e6aba36c9bac2e72442852"
+  },
+  "sourceTree": "b84255db78af88e239c1cf8c4eb8cad9782c2938",
+  "releaseHead": "3a846cc9d2d5e7fc9a364c733eafe6a0462a1d2a",
+  "reviewedSnapshot": "4e952b850541cc45bac5ea9b7b24d7cefecbf36d"
+}

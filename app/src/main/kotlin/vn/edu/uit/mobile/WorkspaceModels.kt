@@ -14,6 +14,7 @@ import vn.edu.uit.mobile.domain.PortalRepository
 import vn.edu.uit.mobile.domain.StudyAiRepository
 import vn.edu.uit.mobile.forum.ForumViewModel
 import vn.edu.uit.mobile.schedule.RevisionViewModel
+import vn.edu.uit.mobile.schedule.RoomScheduleViewModel
 import vn.edu.uit.mobile.schedule.ScheduleViewModel
 import vn.edu.uit.mobile.schedule.WorkloadViewModel
 
@@ -30,6 +31,7 @@ internal class WorkspaceModels(owner: ComponentActivity) {
 
     val dashboard by owner.viewModel<DashboardViewModel>()
     val workload by owner.viewModel<WorkloadViewModel>()
+    val roomSchedule by owner.viewModel<RoomScheduleViewModel>()
     val revision by owner.viewModel<RevisionViewModel> { parametersOf(workload) }
     val courses by owner.viewModel<CoursesViewModel>()
     val inbox by owner.viewModel<InboxViewModel>()

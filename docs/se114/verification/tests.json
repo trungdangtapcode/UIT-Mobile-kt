@@ -1,0 +1,146 @@
+{
+  "gradle": {
+    "executedAndPassed": 1573,
+    "skipped": 75,
+    "failures": 0,
+    "errors": 0
+  },
+  "byTask": {
+    "test": {
+      "executedAndPassed": 249,
+      "skipped": 4,
+      "failures": 0,
+      "errors": 0
+    },
+    "testDebugUnitTest": {
+      "executedAndPassed": 783,
+      "skipped": 56,
+      "failures": 0,
+      "errors": 0
+    },
+    "testReleaseUnitTest": {
+      "executedAndPassed": 541,
+      "skipped": 15,
+      "failures": 0,
+      "errors": 0
+    }
+  },
+  "byModule": {
+    ":app": {
+      "executedAndPassed": 542,
+      "skipped": 45,
+      "failures": 0,
+      "errors": 0
+    },
+    ":core:auth": {
+      "executedAndPassed": 34,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0
+    },
+    ":core:common": {
+      "executedAndPassed": 5,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0
+    },
+    ":core:data": {
+      "executedAndPassed": 628,
+      "skipped": 26,
+      "failures": 0,
+      "errors": 0
+    },
+    ":core:database": {
+      "executedAndPassed": 14,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0
+    },
+    ":core:domain": {
+      "executedAndPassed": 137,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0
+    },
+    ":core:network:common": {
+      "executedAndPassed": 7,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0
+    },
+    ":core:network:daa": {
+      "executedAndPassed": 39,
+      "skipped": 4,
+      "failures": 0,
+      "errors": 0
+    },
+    ":core:network:forum": {
+      "executedAndPassed": 47,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0
+    },
+    ":core:network:moodle": {
+      "executedAndPassed": 14,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0
+    },
+    ":feature:academic": {
+      "executedAndPassed": 4,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0
+    },
+    ":feature:auth": {
+      "executedAndPassed": 20,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0
+    },
+    ":feature:courses": {
+      "executedAndPassed": 30,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0
+    },
+    ":feature:forum": {
+      "executedAndPassed": 52,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0
+    }
+  },
+  "distinctPasses": 1032,
+  "distinctOnlySkipped": 60,
+  "skipsByClass": {
+    "AssignmentReminderOwnerLiveTest": 2,
+    "UmaTlsDiagnosticsDesignTest": 2,
+    "WidgetNavigationTest": 1,
+    "ForumDigestLiveDesignTest": 5,
+    "ForumAccountLiveTest": 1,
+    "ForumLiveDesignTest": 1,
+    "AnnouncementsLiveDesignTest": 4,
+    "PassageRetrievalLiveDesignTest": 7,
+    "AssistantLiveDesignTest": 11,
+    "UmaDesignTest": 4,
+    "ForumReadingLiveDesignTest": 7,
+    "PassageRetrievalReplayTest": 2,
+    "PassageUpdateReplayTest": 2,
+    "ChatGptAssistantTest": 2,
+    "AssistantLiveTest": 2,
+    "ChatGptWireTest": 2,
+    "AssistantForumLiveTest": 2,
+    "PassageRetrievalLiveTest": 2,
+    "UmaOwnerLiveTest": 2,
+    "AssistantForumAdversarialLiveTest": 2,
+    "AssistantPublicCaptureTest": 2,
+    "AssistantDiscoveryLiveTest": 6,
+    "LiveStudentServicesResponseTest": 1,
+    "LivePortalResponseTest": 1,
+    "LiveProfileResponseTest": 2
+  },
+  "pythonTests": 39,
+  "debugLint": {},
+  "releaseLint": {}
+}

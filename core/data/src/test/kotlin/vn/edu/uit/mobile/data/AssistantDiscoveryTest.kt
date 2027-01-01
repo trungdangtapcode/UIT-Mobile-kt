@@ -312,9 +312,10 @@ class AssistantDiscoveryTest {
 
     @Test fun olderMixedQuestionAndAnswerAreNeverReplayedToANewProviderCall() = runTest {
         val memory = AssistantMemory()
+        val privateGpa = "8.2"
         val legacy = AssistantTurn(
             "private",
-            "GPA mình 8.2 có đủ điều kiện nhận học bổng không?",
+            "GPA mình $privateGpa có đủ điều kiện nhận học bổng không?",
             1,
             AssistantTurnStatus.COMPLETE,
             facts = listOf(AssistantFact(AssistantFactKind.UNKNOWN, "Earlier private answer")),
@@ -322,15 +323,26 @@ class AssistantDiscoveryTest {
         )
         val old = AssistantWorkspace("legacy", "Public", scope, 1, listOf(legacy))
         memory.write("library", AssistantCodec.encode(AssistantLibrary(listOf(old))))
-        var sent = ""
-        val model = AssistantModel {
-            sent = it.toString()
+        val requests = mutableListOf<JsonObject>()
+        val model = AssistantModel { payload ->
+            requests += payload
             assistantAnswer("""[{"kind":"UNKNOWN","text":"No evidence","references":[]}]""")
         }
         val chat = LocalAssistantRepository(memory, repository, { model }, guest)
         chat.ask("legacy", "Library policy", "English")
-        assertTrue("Library policy" in sent)
-        assertFalse("8.2" in sent || "Earlier private answer" in sent)
+        val request = requests.single()
+        val messages = request.getValue("input").jsonArray.map { it.jsonObject }
+        assertEquals(listOf("user", "user"), messages.map { it.getValue("role").jsonPrimitive.content })
+        assertEquals("Library policy", messages.last().getValue("content").jsonPrimitive.content)
+
+        // Fractional seconds (e.g. 08:05:38.250) can contain the same digits as the GPA.
+        val coverage = messages.first().getValue("content").jsonPrimitive.content.removePrefix("Workspace coverage: ")
+        val announcements = Json.parseToJsonElement(coverage).jsonObject.getValue("announcements").jsonObject
+        val timestamp = java.time.ZonedDateTime.parse(announcements.getValue("asOfVietnam").jsonPrimitive.content)
+        val sent = request.toString().replaceFirst(timestamp.toString(), "")
+        assertFalse(legacy.question in sent)
+        assertFalse(privateGpa in sent)
+        assertFalse(legacy.facts.single().text in sent)
         assertEquals(2, chat.library.value.workspaces.single().turns.size)
     }
 

@@ -267,7 +267,7 @@ internal fun WorkspaceModels.WorkspaceScreen(
                         showAssistant = true
                     }
                 )
-                1 -> ScheduleScreen(schedule, workload, revision, onCourse = ::openCourse)
+                1 -> ScheduleScreen(schedule, workload, revision, roomSchedule = roomSchedule, onCourse = ::openCourse)
                 2 -> CoursesScreen(
                     courses,
                     study,

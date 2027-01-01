@@ -35,13 +35,14 @@ import vn.edu.uit.mobile.domain.*
 import vn.edu.uit.mobile.feature.schedule.R
 import vn.edu.uit.mobile.model.*
 
-private enum class ScheduleTool { EXPORT, FREE_TIME, IMAGE, WORKLOAD, REVISION }
+private enum class ScheduleTool { EXPORT, FREE_TIME, IMAGE, WORKLOAD, REVISION, ROOM_SCHEDULE }
 
 @Composable
 fun ScheduleScreen(
     viewModel: ScheduleViewModel,
     workload: WorkloadViewModel? = null,
     revision: RevisionViewModel? = null,
+    roomSchedule: RoomScheduleViewModel? = null,
     onCourse: (Course) -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -68,6 +69,8 @@ fun ScheduleScreen(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/calendar")) { uri -> viewModel.completeCalendarExport(context, uri) }
     if (tool == ScheduleTool.REVISION && revision != null) {
         RevisionScreen(revision) { tool = null }
+    } else if (tool == ScheduleTool.ROOM_SCHEDULE && roomSchedule != null) {
+        RoomScheduleScreen(roomSchedule) { tool = null }
     } else if (tool == ScheduleTool.WORKLOAD && workload != null) {
         WorkloadScreen(workload, { tool = null }, { tool = ScheduleTool.FREE_TIME })
     } else if (tool == ScheduleTool.IMAGE) {
@@ -125,6 +128,13 @@ fun ScheduleScreen(
             onShareImage = { tool = ScheduleTool.IMAGE },
             onWorkload = workload?.let { { tool = ScheduleTool.WORKLOAD } },
             onRevision = revision?.let { { tool = ScheduleTool.REVISION } },
+            onRoomSchedule = roomSchedule?.let { { tool = ScheduleTool.ROOM_SCHEDULE } },
+            onLookupRoom = roomSchedule?.let { vm ->
+                { rawRoom, date ->
+                    vm.onIntent(RoomScheduleIntent.LookupRoom(rawRoom, date))
+                    tool = ScheduleTool.ROOM_SCHEDULE
+                }
+            },
             onRetryCalendar = viewModel::retryCalendar
         )
     }
@@ -132,7 +142,19 @@ fun ScheduleScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ScheduleContent(state: ScheduleState, onIntent: (ScheduleIntent) -> Unit = {}, onCourse: (Course) -> Unit = {}, onExport: (() -> Unit)? = null, onFreeTime: (() -> Unit)? = null, onShareImage: (() -> Unit)? = null, onWorkload: (() -> Unit)? = null, onRevision: (() -> Unit)? = null, onRetryCalendar: (List<CalendarMonthSync>) -> Unit = {}) {
+fun ScheduleContent(
+    state: ScheduleState,
+    onIntent: (ScheduleIntent) -> Unit = {},
+    onCourse: (Course) -> Unit = {},
+    onExport: (() -> Unit)? = null,
+    onFreeTime: (() -> Unit)? = null,
+    onShareImage: (() -> Unit)? = null,
+    onWorkload: (() -> Unit)? = null,
+    onRevision: (() -> Unit)? = null,
+    onRoomSchedule: (() -> Unit)? = null,
+    onLookupRoom: ((String, LocalDate) -> Unit)? = null,
+    onRetryCalendar: (List<CalendarMonthSync>) -> Unit = {}
+) {
     var selected by remember { mutableStateOf<ScheduleEntry?>(null) }
     var semesters by remember { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf("All events") }
@@ -191,6 +213,7 @@ fun ScheduleContent(state: ScheduleState, onIntent: (ScheduleIntent) -> Unit = {
             if (onShareImage != null) AssistChip(onClick = onShareImage, shape = TechnicalShapes.Control, label = { Text(stringResource(R.string.ti_entry)) }, leadingIcon = { Icon(Icons.Outlined.Share, null, Modifier.size(18.dp)) })
             if (onWorkload != null) AssistChip(onClick = onWorkload, shape = TechnicalShapes.Control, label = { Text(stringResource(R.string.wl_entry)) }, leadingIcon = { Icon(Icons.Outlined.Assessment, null, Modifier.size(18.dp)) })
             if (onRevision != null) AssistChip(onClick = onRevision, shape = TechnicalShapes.Control, label = { Text(stringResource(R.string.rp_entry)) }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.EventNote, null, Modifier.size(18.dp)) })
+            if (onRoomSchedule != null) AssistChip(onClick = onRoomSchedule, shape = TechnicalShapes.Control, label = { Text(stringResource(R.string.rs_entry)) }, leadingIcon = { Icon(Icons.Outlined.MeetingRoom, null, Modifier.size(18.dp)) })
         }
         item {
             Panel {
@@ -302,6 +325,21 @@ fun ScheduleContent(state: ScheduleState, onIntent: (ScheduleIntent) -> Unit = {
                 if (notices.isNotEmpty()) {
                     SectionHeading(stringResource(R.string.sched_updates))
                     notices.forEach { InlineNotice("${it.title} · ${it.targetDate}", it.type == ScheduleChangeType.CANCELED) }
+                }
+                if (entry.room.isNotBlank() && onLookupRoom != null) {
+                    OutlinedButton(
+                        onClick = {
+                            selected = null
+                            val entryDate = Instant.fromEpochSeconds(entry.start).toLocalDateTime(UitTimeZone).date
+                            onLookupRoom(entry.room, entryDate)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = TechnicalShapes.Control
+                    ) {
+                        Icon(Icons.Outlined.MeetingRoom, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.rs_open_room_schedule))
+                    }
                 }
                 entry.course?.let { course ->
                     Button(onClick = {

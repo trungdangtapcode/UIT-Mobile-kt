@@ -18,28 +18,45 @@
 </p>
 
 <p align="center">
+  <a href="#architecture">Architecture</a> ·
   <a href="#build-and-run">Build</a> ·
-  <a href="docs/design/README.md">Gallery</a> ·
-  <a href="#architecture">Code</a> ·
   <a href="docs/se114/README.md">SE114</a> ·
-  <a href="#privacy-and-account-access">Privacy</a>
+  <a href="#privacy-and-account-access">Privacy</a> ·
+  <a href="#screenshots">Screenshots</a>
 </p>
 
-<p align="center">
-  <a href="docs/design/student/gpa-dark.png"><picture>
-    <source media="(prefers-color-scheme: light)" srcset="docs/design/student/gpa-light.png">
-    <img width="47%" src="docs/design/student/gpa-dark.png" alt="Academic record with a cumulative GPA of 8.97 out of 10, earned credits and a semester trend chart">
-  </picture></a>
-  <a href="docs/design/student/courses-dark.png"><picture>
-    <source media="(prefers-color-scheme: light)" srcset="docs/design/student/courses-light.png">
-    <img width="47%" src="docs/design/student/courses-dark.png" alt="Current Moodle courses filtered by SE, including SE114, SE220 and SE347">
-  </picture></a>
-</p>
+## Architecture
 
-<p align="center">
-  <strong>GPA trends</strong> · <strong>Current courses</strong><br>
-  <sub>Real UIT data · <a href="docs/design/README.md#academic-record-and-enrolled-courses">Light and dark previews</a></sub>
-</p>
+A single Activity hosts Jetpack Compose screens. Koin supplies their ViewModels,
+which handle user actions and publish [UI state and one-time effects](core/designsystem/src/main/kotlin/vn/edu/uit/mobile/designsystem/Mvi.kt).
+Repositories coordinate saved data with service-specific network clients.
+
+| Layer | Start here |
+| --- | --- |
+| App shell | [MainActivity](app/src/main/kotlin/vn/edu/uit/mobile/MainActivity.kt) receives intents. [WorkspaceScreen](app/src/main/kotlin/vn/edu/uit/mobile/WorkspaceScreen.kt) selects a destination. |
+| Features | [Dashboard](feature/dashboard/), [schedule](feature/schedule/), [courses and inbox](feature/courses/), [academic](feature/academic/), [accounts](feature/auth/) and [Forum](feature/forum/) share the [design system](core/designsystem/). |
+| Domain | [Kotlin rules](core/domain/) combine schedules, compute gaps and apply grade and reminder policies. |
+| Data | [Repositories](core/data/) connect [Room](core/database/), [session storage](core/auth/) and [network clients](core/network/). |
+
+<details>
+<summary><strong>Sync, submissions and offline behavior</strong></summary>
+
+- The timetable uses `Asia/Ho_Chi_Minh`, ten lesson periods and four exam shifts.
+  Cancellations match the class, date and overlapping periods.
+- Screens read saved snapshots first. If part of a refresh fails, affected data
+  keeps its stale label. Retry the calendar from Today, Schedule or Inbox.
+- Downloads are checked for login pages, streamed to temporary files, hashed and
+  renamed atomically. A restricted FileProvider shares verified local copies.
+  Removing an account deletes its cached materials.
+- File uploads require confirmation. Moodle may still require a final submission
+  step. Private messages are never retried automatically.
+- Authenticated requests stay on their service’s HTTPS origin. The client checks
+  redirects before attaching cookies and never replays writes on 307 or 308.
+- WorkManager respects network and battery conditions. Successful assignment scans
+  and reminder attempts are spaced at least eight hours apart per account. Actual
+  delivery time depends on Android.
+
+</details>
 
 ## A day at UIT
 
@@ -58,40 +75,6 @@ starts in Vietnamese with dark mode and device colors enabled. Switch to
 
 Open **Schedule → Campus rooms** for the public Portal timetable. An empty slot
 doesn't guarantee access to the room or permission to book it.
-
-<details>
-<summary><strong>More screenshots · Today, campus rooms and PDF notes</strong></summary>
-
-<p align="center">
-  <a href="docs/design/previews/dashboard-dark.png"><img width="32%" src="docs/design/previews/dashboard-dark.png" alt="Today showing the next two classes, rooms and upcoming assignments"></a>
-  <a href="docs/design/previews/room-schedule-day-390-phone.png"><img width="32%" src="docs/design/previews/room-schedule-day-390-phone.png" alt="Campus rooms with building B selected and day, week and room filters"></a>
-  <a href="docs/design/previews/reading-pinned-page-390-phone.png"><img width="32%" src="docs/design/previews/reading-pinned-page-390-phone.png" alt="Course PDF reader with a note pinned to a graph traversal diagram"></a>
-</p>
-
-These three examples use sample data. The [phone gallery](docs/design/README.md)
-also covers the [weekly schedule](docs/design/previews/schedule-week-phone.png),
-[course files](docs/design/previews/course-materials-phone.png), the
-[GPA simulator](docs/design/previews/academic-planner-phone.png) and
-[phone motion](docs/design/PHONE-MOTION.md).
-
-</details>
-
-<details>
-<summary><strong>More screenshots · UIT Forum, UIT Assistant and UMA</strong></summary>
-
-<p align="center">
-  <a href="docs/design/forum-reading-ux/reading-icpc-390.png"><img width="32%" src="docs/design/forum-reading-ux/reading-icpc-390.png" alt="UIT Forum reader showing the public 2026 ICPC announcement"></a>
-  <a href="docs/design/assistant/chat/assistant-chat-answer-390.png"><img width="32%" src="docs/design/assistant/chat/assistant-chat-answer-390.png" alt="UIT Assistant citing public sources in a scholarship summary"></a>
-  <a href="docs/design/previews/uma/uma-chat-390.png"><img width="32%" src="docs/design/previews/uma/uma-chat-390.png" alt="UMA explaining scholarship requirements with the account identity hidden"></a>
-</p>
-
-The [Forum reader](docs/design/FORUM-READING-UX.md) shows [public topic 163707](https://forum.uit.edu.vn/t/163707),
-[captured on November 5, 2026 at 09:57 UTC](docs/design/forum-reading-ux/provenance.json).
-The [UIT Assistant](docs/design/assistant/CHAT.md) and
-[UMA](docs/design/UMA.md) previews replay recorded responses. All three screens
-were rendered with the app’s Compose UI on Robolectric API 35.
-
-</details>
 
 ## Build and run
 
@@ -142,39 +125,6 @@ icon and select **Sign in with UIT SSO**. Legacy Moodle accounts sign in separat
 For optional model features, choose an [eligible ChatGPT account](docs/CHATGPT-PLAN.md),
 a personal OpenAI key or an HTTPS gateway. Check [what leaves the device](docs/STUDY-AI.md)
 before sharing study material.
-
-## Architecture
-
-A single Activity hosts Jetpack Compose screens. Koin supplies their ViewModels,
-which handle user actions and publish [UI state and one-time effects](core/designsystem/src/main/kotlin/vn/edu/uit/mobile/designsystem/Mvi.kt).
-Repositories coordinate saved data with service-specific network clients.
-
-| Layer | Start here |
-| --- | --- |
-| App shell | [MainActivity](app/src/main/kotlin/vn/edu/uit/mobile/MainActivity.kt) receives intents. [WorkspaceScreen](app/src/main/kotlin/vn/edu/uit/mobile/WorkspaceScreen.kt) selects a destination. |
-| Features | [Dashboard](feature/dashboard/), [schedule](feature/schedule/), [courses and inbox](feature/courses/), [academic](feature/academic/), [accounts](feature/auth/) and [Forum](feature/forum/) share the [design system](core/designsystem/). |
-| Domain | [Kotlin rules](core/domain/) combine schedules, compute gaps and apply grade and reminder policies. |
-| Data | [Repositories](core/data/) connect [Room](core/database/), [session storage](core/auth/) and [network clients](core/network/). |
-
-<details>
-<summary><strong>Sync, submissions and offline behavior</strong></summary>
-
-- The timetable uses `Asia/Ho_Chi_Minh`, ten lesson periods and four exam shifts.
-  Cancellations match the class, date and overlapping periods.
-- Screens read saved snapshots first. If part of a refresh fails, affected data
-  keeps its stale label. Retry the calendar from Today, Schedule or Inbox.
-- Downloads are checked for login pages, streamed to temporary files, hashed and
-  renamed atomically. A restricted FileProvider shares verified local copies.
-  Removing an account deletes its cached materials.
-- File uploads require confirmation. Moodle may still require a final submission
-  step. Private messages are never retried automatically.
-- Authenticated requests stay on their service’s HTTPS origin. The client checks
-  redirects before attaching cookies and never replays writes on 307 or 308.
-- WorkManager respects network and battery conditions. Successful assignment scans
-  and reminder attempts are spaced at least eight hours apart per account. Actual
-  delivery time depends on Android.
-
-</details>
 
 ## Privacy and account access
 
@@ -238,3 +188,59 @@ Read [Contributing](CONTRIBUTING.md), the [commit contract](docs/COMMIT-CONTRACT
 and the [initial history notes](docs/HISTORY.md). The source code uses the
 [MIT license](LICENSE). See [NOTICE](NOTICE) and [asset credits](docs/design/ASSETS.md)
 for the UIT identity, campus artwork, fonts and third-party terms.
+
+## Screenshots
+
+<p align="center">
+  <a href="docs/design/student/gpa-dark.png"><picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/design/student/gpa-light.png">
+    <img width="47%" src="docs/design/student/gpa-dark.png" alt="Academic record with a cumulative GPA of 8.97 out of 10, earned credits and a semester trend chart">
+  </picture></a>
+  <a href="docs/design/student/courses-dark.png"><picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/design/student/courses-light.png">
+    <img width="47%" src="docs/design/student/courses-dark.png" alt="Current Moodle courses filtered by SE, including SE114, SE220 and SE347">
+  </picture></a>
+</p>
+
+<p align="center">
+  <strong>GPA trends</strong> · <strong>Current courses</strong><br>
+  <sub>Real UIT data · <a href="docs/design/README.md#academic-record-and-enrolled-courses">Light and dark previews</a></sub>
+</p>
+
+### Today, campus rooms and PDF notes
+
+<p align="center">
+  <a href="docs/design/previews/dashboard-dark.png"><img width="32%" src="docs/design/previews/dashboard-dark.png" alt="Today showing the next two classes, rooms and upcoming assignments"></a>
+  <a href="docs/design/previews/room-schedule-day-390-phone.png"><img width="32%" src="docs/design/previews/room-schedule-day-390-phone.png" alt="Campus rooms with building B selected and day, week and room filters"></a>
+  <a href="docs/design/previews/reading-pinned-page-390-phone.png"><img width="32%" src="docs/design/previews/reading-pinned-page-390-phone.png" alt="Course PDF reader with a note pinned to a graph traversal diagram"></a>
+</p>
+
+These three examples use sample data. The [phone gallery](docs/design/README.md)
+also covers the [weekly schedule](docs/design/previews/schedule-week-phone.png),
+[course files](docs/design/previews/course-materials-phone.png), the
+[GPA simulator](docs/design/previews/academic-planner-phone.png) and
+[phone motion](docs/design/PHONE-MOTION.md).
+
+### Free time, exam revision and offline downloads
+
+<p align="center">
+  <a href="docs/design/previews/free-time-results-390-phone.png"><img width="32%" src="docs/design/previews/free-time-results-390-phone.png" alt="Free-time finder showing two study windows between saved commitments"></a>
+  <a href="docs/design/previews/revision-overview-390-phone.png"><img width="32%" src="docs/design/previews/revision-overview-390-phone.png" alt="Exam revision planner showing completed study time and upcoming exams"></a>
+  <a href="docs/design/previews/downloads-390-phone.png"><img width="32%" src="docs/design/previews/downloads-390-phone.png" alt="Offline downloads screen showing saved files and the Wi-Fi-only setting"></a>
+</p>
+
+These previews use sample courses and study commitments.
+
+### UIT Forum, UIT Assistant and UMA
+
+<p align="center">
+  <a href="docs/design/forum-reading-ux/reading-icpc-390.png"><img width="32%" src="docs/design/forum-reading-ux/reading-icpc-390.png" alt="UIT Forum reader showing the public 2026 ICPC announcement"></a>
+  <a href="docs/design/assistant/chat/assistant-chat-answer-390.png"><img width="32%" src="docs/design/assistant/chat/assistant-chat-answer-390.png" alt="UIT Assistant citing public sources in a scholarship summary"></a>
+  <a href="docs/design/previews/uma/uma-chat-390.png"><img width="32%" src="docs/design/previews/uma/uma-chat-390.png" alt="UMA explaining scholarship requirements with the account identity hidden"></a>
+</p>
+
+The [Forum reader](docs/design/FORUM-READING-UX.md) shows [public topic 163707](https://forum.uit.edu.vn/t/163707),
+[captured on November 5, 2026 at 09:57 UTC](docs/design/forum-reading-ux/provenance.json).
+The [UIT Assistant](docs/design/assistant/CHAT.md) and
+[UMA](docs/design/UMA.md) previews replay recorded responses. All three screens
+were rendered with the app’s Compose UI on Robolectric API 35.

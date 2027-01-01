@@ -9,13 +9,20 @@ development environment. Changes to CI also belong on a branch and a PR.
 | Event | Result |
 | --- | --- |
 | Push to `main`, feature branch or tag | No automatic workflow run |
-| Open, reopen or update a ready PR targeting `main` | Both required Android jobs run |
-| Open or update a draft PR targeting `main` | Workflow metadata may appear; both jobs skip without allocating runners |
-| Mark a PR targeting `main` ready for review | Both required Android jobs run |
+| Open, reopen or update a ready PR targeting `main` | Repository hygiene runs. Android checks run when changes extend beyond the lightweight file list. |
+| Open or update a draft PR targeting `main` | Workflow metadata may appear. Jobs skip without allocating runners. |
+| Mark a PR targeting `main` ready for review | Same checks as opening a ready PR |
 | Convert a PR targeting `main` back to draft | The replacement workflow cancels its older run; both jobs skip |
 | PR targeting another feature/stack branch | No automatic workflow run |
 | Manual Run workflow / `gh workflow run` | Both jobs run on the selected ref |
 | Edit a title/body, comment, review, close or merge a PR | No automatic workflow run |
+
+The lightweight file list includes `README.md`, documentation and common image
+formats under `docs/`, and the Android workflow file. In these PRs, `verify`
+checks repository hygiene and `sign-in-smoke` is skipped. Any other changed
+path triggers the build and emulator. Moving an app file into `docs/` still
+triggers Android checks because the comparison includes the removed source path.
+Manual runs always execute both Android jobs.
 
 The target is the PR **base** branch, not its head. Retargeting alone is an
 `edited` event and intentionally does not trigger another full build. After
@@ -74,11 +81,11 @@ The policy retains `verify` and `sign-in-smoke` as required checks on `main`,
 strict base freshness, the PR requirement, zero required outside approvals and
 admin enforcement. No repository protection setting is changed by this workflow.
 
-A skipped draft job is not a passed Android test. Before merging a ready PR,
-verify that both jobs actually completed successfully on the current head after
-the latest base update. An earlier head's run or a draft's skipped jobs is not
-acceptance evidence. An update required by strict branch protection needs a new
-deliberate/automatic run; do not manufacture statuses or bypass the gate.
+For app changes, verify that both Android jobs completed successfully on the
+current head after the latest base update. For lightweight PRs, `verify` confirms
+the classification and runs the repository hygiene check. GitHub accepts the
+skipped smoke job for these PRs. Record Android test results only for runs that
+executed those tests.
 
 Avoid workflow-level `paths-ignore` or `[skip ci]` on a PR that is ready to merge:
 skipping the entire required workflow can leave its checks pending and block

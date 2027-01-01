@@ -111,13 +111,20 @@ object UitPortalParser {
                         invalidScore = totalScore.isNotEmpty() && score(totalScore) == null
                     )
                 }
+                val label = semester.str("semester_label").trim()
+                val year = semester.str("year_name").trim().ifBlank { null }
+                val name = when {
+                    year == null || label.contains(year) -> label
+                    label.isEmpty() -> year
+                    else -> "$label · $year"
+                }
                 SemesterGradeSummary(
-                    "${semester.str("semester_label")} · ${semester.str("year_name")}",
+                    name,
                     score(semester.str("average_point")),
                     semester.int("total_credit"),
                     courses.filter { (it.totalScore ?: 0.0) >= 5.0 }.sumOf { it.credits },
                     courses,
-                    semester.str("year_name").ifBlank { null },
+                    year,
                     semester.str("semester_key").ifBlank { null }
                 )
             },

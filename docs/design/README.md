@@ -15,6 +15,24 @@ inline-image and post-control gallery, with preview APK and verification limits.
 See [ChatGPT account sign-in](CHATGPT-SIGN-IN.md) for the new empty connection
 forms at phone sizes, in English/Vietnamese, and their authentication test limits.
 
+## Academic record and enrolled courses
+
+| Screen | Light | Dark |
+| --- | --- | --- |
+| Cumulative GPA, credits and semester trend | [Academic](student/gpa-light.png) | [Academic](student/gpa-dark.png) |
+| Current Moodle courses matching `SE` | [Courses](student/courses-light.png) | [Courses](student/courses-dark.png) |
+
+The student authorized these public previews. The academic summary came from
+UIT Portal and the enrollment list from Moodle on January 1, 2027 at 14:56 UTC.
+The screens show the latest graded semester and the results of searching current
+courses for `SE`. The search is scoped to the enrollment list.
+
+The app’s `AcademicContent` and `CoursesContent` rendered the selected data
+in Vietnamese at 390 × 844 dp on Robolectric API 35, with device colors off.
+These are host renders. Names, student numbers, credentials and individual
+course grades are outside the published views. The separate GPA simulator
+preview below uses sample data.
+
 ## Phone sizes
 
 | Compact phone · 360 × 800dp | Main phone · 390 × 844dp | Larger phone · 412 × 915dp |
@@ -33,6 +51,7 @@ appearance choices remain unchanged.
 | Screen | Preview |
 | --- | --- |
 | Class schedule | [Day](previews/schedule-phone.png) · [Week agenda](previews/schedule-week-phone.png) · [Month](previews/schedule-month-phone.png) |
+| Campus rooms | [Day](previews/room-schedule-day-390-phone.png) · [Week](previews/room-schedule-week-390-phone.png) · [Room details](previews/room-schedule-sheet-360-phone.png) · [Month with larger text](previews/room-schedule-month-location-412-large-phone.png) |
 | Offline downloads | [390dp](previews/downloads-390-phone.png) · [Section pack](previews/downloads-pack-390-phone.png) · [360dp queue](previews/downloads-queue-360-phone.png) · [412dp larger text](previews/downloads-412-large-text-phone.png) |
 | Local bookmarks | [390dp collection](previews/bookmarks-390-phone.png) · [360dp unavailable source](previews/bookmarks-unavailable-360-phone.png) · [412dp Vietnamese/larger text](previews/bookmarks-412-vietnamese-large-text-phone.png) · [Search pin actions](previews/bookmarks-search-390-phone.png) · [Restored filters after navigation](previews/bookmarks-return-390-phone.png) |
 | Timetable image sharing | [390dp preview](previews/timetable-image-preview-390-phone.png) · [360dp empty date](previews/timetable-image-empty-360-phone.png) · [412dp Vietnamese/larger text](previews/timetable-image-privacy-412-vietnamese-phone.png) · [Actual shared PNG, synthetic data](previews/timetable-shared-image.png) |

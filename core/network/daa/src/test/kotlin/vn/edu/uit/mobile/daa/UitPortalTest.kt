@@ -32,6 +32,22 @@ class UitPortalTest {
         assertNull(semester.courses.single().practiceScore)
     }
 
+    @Test fun `semester labels include the academic year only once`() {
+        val data = Json.parseToJsonElement(
+            """
+            {"bySemester":{"semester_groups":[
+              {"semester_label":"Học kỳ 1/2026-2027","year_name":"2026-2027","subjects":[]},
+              {"semester_label":"HK2","subjects":[]},
+              {"year_name":"2024-2025","subjects":[]}
+            ]}}
+            """.trimIndent()
+        )
+        val terms = UitPortalParser.transcript(data).semesters
+        assertEquals(listOf("Học kỳ 1/2026-2027", "HK2", "2024-2025"), terms.map { it.semesterName })
+        assertEquals("2026-2027", terms.first().year)
+        assertNull(terms[1].year)
+    }
+
     @Test fun `missing groups preserve reported values and unknown credits are not zero-credit exclusions`() {
         val summary = UitPortalParser.transcript(Json.parseToJsonElement("""{"bySemester":{"summary":{"gpa_accumulated":"8.5","gpa_all":"8.1"}}}"""))
         assertEquals(8.5, summary.cumulativeGpa)

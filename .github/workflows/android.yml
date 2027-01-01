@@ -15,24 +15,73 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
-  verify:
+  scope:
     if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    outputs:
+      run_android: ${{ steps.changed.outputs.run_android }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Classify changed files
+        id: changed
+        run: |
+          python3 - <<'PY'
+          import os
+          import subprocess
+          from pathlib import PurePosixPath
+
+          run_android = True
+          if os.environ["GITHUB_EVENT_NAME"] == "pull_request":
+              # Checkout is the test merge commit. Compare it with its base parent.
+              raw = subprocess.check_output(["git", "diff", "--name-only", "-z", "--no-renames", "HEAD^1", "HEAD", "--"])
+              paths = [os.fsdecode(path) for path in raw.split(b"\0") if path]
+              doc_types = {".md", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".pdf", ".docx"}
+              lightweight_paths = {"README.md", ".github/workflows/android.yml"}
+              lightweight = bool(paths) and all(
+                  path in lightweight_paths or
+                  (path.startswith("docs/") and PurePosixPath(path).suffix.lower() in doc_types)
+                  for path in paths
+              )
+              run_android = not lightweight
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              print(f"run_android={str(run_android).lower()}", file=out)
+          PY
+  verify:
+    needs: scope
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Require a change classification
+        env:
+          SCOPE_RESULT: ${{ needs.scope.result }}
+          RUN_ANDROID: ${{ needs.scope.outputs.run_android }}
+        run: |
+          test "$SCOPE_RESULT" = success
+          test "$RUN_ANDROID" = true || test "$RUN_ANDROID" = false
       - uses: actions/checkout@v4
       - run: python3 scripts/check-repo-hygiene.py
       - uses: actions/setup-java@v4
+        if: needs.scope.outputs.run_android == 'true'
         with:
           distribution: temurin
           java-version: '21'
       - uses: android-actions/setup-android@v3
+        if: needs.scope.outputs.run_android == 'true'
         with:
           packages: platform-tools
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@v4
+        if: needs.scope.outputs.run_android == 'true'
       - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+        if: needs.scope.outputs.run_android == 'true'
       - run: ./gradlew :app:assembleDebug check
+        if: needs.scope.outputs.run_android == 'true'
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' && inputs.upload_apk
         with:
@@ -40,7 +89,8 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 3
   sign-in-smoke:
-    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    needs: scope
+    if: needs.scope.outputs.run_android == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <strong>Find your next class, check deadlines and read PDFs offline.</strong><br>
+  <strong>Track your GPA, find your courses and plan your week.</strong><br>
   A student-built Android app for UIT.
 </p>
 
@@ -26,14 +26,19 @@
 </p>
 
 <p align="center">
-  <a href="docs/design/previews/dashboard-dark.png"><img width="32%" src="docs/design/previews/dashboard-dark.png" alt="Today showing the next two classes, rooms and upcoming assignments"></a>
-  <a href="docs/design/previews/room-schedule-day-390-phone.png"><img width="32%" src="docs/design/previews/room-schedule-day-390-phone.png" alt="Campus rooms with building B selected and day, week and room filters"></a>
-  <a href="docs/design/previews/reading-pinned-page-390-phone.png"><img width="32%" src="docs/design/previews/reading-pinned-page-390-phone.png" alt="Course PDF reader with a note pinned to a graph traversal diagram"></a>
+  <a href="docs/design/student/gpa-dark.png"><picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/design/student/gpa-light.png">
+    <img width="47%" src="docs/design/student/gpa-dark.png" alt="Academic record with a cumulative GPA of 8.97 out of 10, earned credits and a semester trend chart">
+  </picture></a>
+  <a href="docs/design/student/courses-dark.png"><picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/design/student/courses-light.png">
+    <img width="47%" src="docs/design/student/courses-dark.png" alt="Current Moodle courses filtered by SE, including SE114, SE220 and SE347">
+  </picture></a>
 </p>
 
 <p align="center">
-  <b>Today</b> &nbsp;·&nbsp; <b>Campus rooms</b> &nbsp;·&nbsp; <b>PDF notes</b><br>
-  <sub>390 dp Compose previews with sample data. Select any screen to see it at full size.</sub>
+  <strong>GPA trends</strong> · <strong>Current courses</strong><br>
+  <sub>Real UIT data · <a href="docs/design/README.md#academic-record-and-enrolled-courses">Light and dark previews</a></sub>
 </p>
 
 ## A day at UIT
@@ -55,17 +60,19 @@ Open **Schedule → Campus rooms** for the public Portal timetable. An empty slo
 doesn't guarantee access to the room or permission to book it.
 
 <details>
-<summary><strong>More screenshots · weekly schedule, course files and GPA planning</strong></summary>
+<summary><strong>More screenshots · Today, campus rooms and PDF notes</strong></summary>
 
 <p align="center">
-  <a href="docs/design/previews/schedule-week-phone.png"><img width="32%" src="docs/design/previews/schedule-week-phone.png" alt="Weekly class schedule with an assignment deadline"></a>
-  <a href="docs/design/previews/course-materials-phone.png"><img width="32%" src="docs/design/previews/course-materials-phone.png" alt="Course materials grouped by section with a downloadable handbook"></a>
-  <a href="docs/design/previews/academic-planner-phone.png"><img width="32%" src="docs/design/previews/academic-planner-phone.png" alt="Academic tab with a local GPA projection below the transcript"></a>
+  <a href="docs/design/previews/dashboard-dark.png"><img width="32%" src="docs/design/previews/dashboard-dark.png" alt="Today showing the next two classes, rooms and upcoming assignments"></a>
+  <a href="docs/design/previews/room-schedule-day-390-phone.png"><img width="32%" src="docs/design/previews/room-schedule-day-390-phone.png" alt="Campus rooms with building B selected and day, week and room filters"></a>
+  <a href="docs/design/previews/reading-pinned-page-390-phone.png"><img width="32%" src="docs/design/previews/reading-pinned-page-390-phone.png" alt="Course PDF reader with a note pinned to a graph traversal diagram"></a>
 </p>
 
-These light-theme examples use sample records. The GPA planner keeps projections
-separate from grades reported by the university. The [phone gallery](docs/design/README.md)
-also covers compact screens, larger text and [motion](docs/design/PHONE-MOTION.md).
+These three examples use sample data. The [phone gallery](docs/design/README.md)
+also covers the [weekly schedule](docs/design/previews/schedule-week-phone.png),
+[course files](docs/design/previews/course-materials-phone.png), the
+[GPA simulator](docs/design/previews/academic-planner-phone.png) and
+[phone motion](docs/design/PHONE-MOTION.md).
 
 </details>
 
